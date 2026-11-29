@@ -10,7 +10,6 @@
   const INK = '#794016';
   const MUTED = '#8b6445';
   const STYLES = {Nige:'Front Runner', Senkou:'Pace Chaser', Sasi:'Late Surger', Oikomi:'End Closer', Oonige:'Runaway'};
-  const MOODS = ['Awful', 'Bad', 'Normal', 'Good', 'Great'];
   const RARITIES = {
     1: {label:'NORMAL', bg:'#f5f4fa', end:'#d2d1e7', edge:'#a6a3c9'},
     2: {label:'RARE', bg:'#fff5c7', end:'#ffc85a', edge:'#e7ac38'},
@@ -58,16 +57,15 @@
         level:isUnique?build.uniqueLv ?? 1:null,
         icon:skill.iconId ? ASSETS + 'skill/utx_ico_skill_' + skill.iconId + '.png' : null};
     }).sort((a,b) => a.order-b.order || Number(a.id)-Number(b.id));
-    const stars = Math.max(1, Math.min(5, Math.trunc(Number(build.starCount) || 5)));
     return {
       name:options.name || 'Unassigned Umamusume', epithet:options.epithet || 'Custom planned build',
-      portrait:build.outfitId ? options.portrait : null, stars, uniqueLv:build.uniqueLv ?? 1,
+      portrait:build.outfitId ? options.portrait : null, uniqueLv:build.uniqueLv ?? 1,
       rating:options.rating, rank:options.rank == null ? null : ASSETS + 'rank/utx_txt_rank_' + options.rank + '.png',
       stats:STAT_KEYS.map((key,i) => ({name:STAT_NAMES[i], value:build[key],icon:statIcon(statRank(build[key]))})),
       groups:[group('Track',['Turf','Dirt'],8,surfaceIndex),
         group('Distance',['Sprint','Mile','Medium','Long'],0,distanceIndex),
         group('Style',['Front','Pace','Late','End'],4,styleIndex)],
-      style, mood:MOODS[Number(build.mood)+2] || 'Normal',
+      style,
       course:course ? (course.surface === 2 ? 'Dirt' : 'Turf') + ' · ' + (course.distance ?? '—') + ' m' : 'No course selected',
       sp:summary(ids), skills:listed, filename:filename(options.name, options.rating).replace(/\.json$/, '.png'),
     };
@@ -149,10 +147,8 @@
     if (!drawImageFit(c,images.get(data.portrait),PAD+24,140,185,172)) {
       center(c,'UMA',PAD+116,227,39,MUTED,700);
     }
-    write(c,data.epithet,PAD+243,167,28,INK,700,595);
-    write(c,data.name,PAD+243,217,48,INK,700,595);
-    write(c,'\u2605'.repeat(data.stars)+'\u2606'.repeat(5-data.stars),PAD+243,272,36,'#d9a522',700,250);
-    write(c,'Mood: '+data.mood,PAD+505,273,23,MUTED,700,260);
+    write(c,data.epithet,PAD+243,194,28,INK,700,595);
+    write(c,data.name,PAD+243,244,48,INK,700,595);
     rounded(c,910,135,230,182,18,'#ffffff','#d9e4c1');
     const drawn=drawImageFit(c,images.get(data.rank),928,142,194,108);
     if (!drawn) center(c,'RATING',1025,193,25,MUTED,700);

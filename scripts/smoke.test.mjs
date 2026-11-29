@@ -180,7 +180,6 @@ test('camera exports the current planned character to a complete, scalable card'
   const build = {...kachi, starCount:5, uniqueLv:3, outfitId:'100101', skills:selected, mood:2, aptitudes:Array(10).fill('S')};
   const data = card.createCardData(build, {name:'Special Week', epithet:'[Special Dreamer]', rating:27153, rank:34, defaultAptitudes:[2,5,7,7,1,7,7,5,7,1], course:{surface:2,distance:1600,distanceType:2}});
   assert.equal(data.name, 'Special Week');
-  assert.equal(data.stars, 5);
   assert.equal(data.filename, 'special_week_27153.png');
   assert.equal(data.skills.length, selected.length);
   assert.ok(data.skills.every(s => s.name === skills[s.id].name && s.icon));
@@ -204,6 +203,7 @@ test('camera exports the current planned character to a complete, scalable card'
   assert.equal(canvas.height, card.cardHeight(data));
   assert.ok(text.includes(data.name) && text.includes('SKILL COUNT : 2'));
   assert.ok(text.includes('Planned Umamusume Details'));
+  assert.ok(!text.some(line => /Mood:|[\u2605\u2606]/.test(line)));
   assert.ok(!text.some(line=>line.includes('NOT AN IN-GAME SCREENSHOT')));
   assert.ok(data.skills.every(skill => text.includes(skill.name)));
   assert.ok(fonts.every(font=>font.includes('Inter')));
