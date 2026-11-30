@@ -130,28 +130,73 @@
     return JSON.stringify({...exportedBuild, forcedSkillPositions}, null, 2) + '\n';
   }
 
+  async function readBuildFile(file, apply) {
+    try {
+      if (file.size > 1024 * 1024) throw new Error('Choose a JSON file under 1 MB.');
+      apply(parse(await file.text()));
+    } catch (error) {
+      window.alert(`Could not import build. ${error.message}`);
+    }
+  }
+
   function importFile(apply) {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
-    input.addEventListener('change', async () => {
+    input.addEventListener('change', () => {
       const file = input.files[0];
-      if (!file) return;
-      try {
-        if (file.size > 1024 * 1024) throw new Error('Choose a JSON file under 1 MB.');
-        apply(parse(await file.text()));
-      } catch (error) {
-        window.alert(`Could not import build. ${error.message}`);
-      }
+      if (file) return readBuildFile(file, apply);
     }, {once: true});
     input.click();
   }
 
-  function exportFile(build, name, value) {
-    const url = URL.createObjectURL(new Blob([stringify(build)], {type: 'application/json'}));
+  function dragBuildOver(event) {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    event.currentTarget.setAttribute('data-fork-json-drop', '');
+  }
+
+  function dragBuildLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      event.currentTarget.removeAttribute('data-fork-json-drop');
+    }
+  }
+
+  function dropBuild(event, apply) {
+    event.preventDefault();
+    event.currentTarget.removeAttribute('data-fork-json-drop');
+    const files = event.dataTransfer?.files;
+    if (!files?.length) return;
+    const file = files[0];
+    if (files.length !== 1 || !/\.json$/i.test(file.name)) {
+      window.alert('Drop one JSON build file at a time.');
+      return;
+    }
+    return readBuildFile(file, apply);
+  }
+
+  async function exportFile(build, name, value) {
+    const suggestedName = filename(name, value);
+    const blob = new Blob([stringify(build)], {type: 'application/json'});
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const file = await window.showSaveFilePicker({
+          suggestedName,
+          types: [{description: 'JSON build', accept: {'application/json': ['.json']}}],
+        });
+        const writer = await file.createWritable();
+        await writer.write(blob);
+        await writer.close();
+      } catch (error) {
+        if (error.name !== 'AbortError') window.alert(`Could not save build. ${error.message}`);
+      }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = filename(name, value);
+    link.download = suggestedName;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -231,5 +276,7 @@
     };
   }
 
-  globalThis.UmaFork = Object.freeze({total, summary, rating, formatRating, rankIndex, filename, parse, stringify, importFile, exportFile, restoreDraft, watchDraft, darkMode, setDarkMode});
+  globalThis.UmaFork = Object.freeze({total, summary, rating, formatRating, rankIndex, filename,
+    parse, stringify, importFile, dragBuildOver, dragBuildLeave, dropBuild, exportFile,
+    restoreDraft, watchDraft, darkMode, setDarkMode});
 })();

@@ -19,6 +19,53 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
+test('dropping a build imports it through the active editor callback', async () => {
+  const alerts = [];
+  const browser = {UmaForkData: {skills}, window: {alert: message => alerts.push(message)}};
+  runInNewContext(read('build-io.js'), browser);
+  const attributes = new Set();
+  const event = {
+    dataTransfer: {types: ['Files'], files: [{name: 'build.JSON', size: 100,
+      text: async () => JSON.stringify(kachi)}]},
+    currentTarget: {setAttribute: name => attributes.add(name), removeAttribute: name => attributes.delete(name)},
+    preventDefault() { this.prevented = true; },
+  };
+  browser.UmaFork.dragBuildOver(event);
+  assert.equal(event.prevented, true);
+  assert.equal(event.dataTransfer.dropEffect, 'copy');
+  assert.equal(attributes.has('data-fork-json-drop'), true);
+  const applied = [];
+  await browser.UmaFork.dropBuild(event, build => applied.push(build));
+  assert.equal(attributes.size, 0);
+  assert.equal(applied[0].stamina, kachi.stamina);
+  event.dataTransfer.files[0].text = async () => 'invalid JSON';
+  await browser.UmaFork.dropBuild(event, build => applied.push(build));
+  assert.equal(applied.length, 1);
+  assert.match(alerts[0], /Could not import build/);
+  assert.match(read('bundle.js'), /onDrop:e=>globalThis\.UmaFork\.dropBuild\(e,value=>\w+\(\w+\(value\)\)\)/);
+});
+
+test('export opens Save As with the existing filename and respects cancellation', async () => {
+  const alerts = [];
+  const browser = {UmaForkData: {skills}, Blob, window: {alert: message => alerts.push(message)}};
+  runInNewContext(read('build-io.js'), browser);
+  const build = io.parse(JSON.stringify(kachi));
+  const actions = [];
+  browser.window.showSaveFilePicker = async options => {
+    assert.equal(options.suggestedName, io.filename('Taiki Shuttle', 22765));
+    return {createWritable: async () => ({
+      write: async blob => actions.push(await blob.text()),
+      close: async () => actions.push('closed'),
+    })};
+  };
+  await browser.UmaFork.exportFile(build, 'Taiki Shuttle', 22765);
+  assert.deepEqual(actions, [io.stringify(build), 'closed']);
+  browser.window.showSaveFilePicker = async () => { throw new DOMException('Canceled', 'AbortError'); };
+  await browser.UmaFork.exportFile(build, 'Taiki Shuttle', 22765);
+  assert.deepEqual(alerts, []);
+  assert.equal(actions.length, 2);
+});
+
 test('dark mode is opt-in, updates the root theme and persists across reloads', () => {
   const saved = new Map();
   const boot = () => {

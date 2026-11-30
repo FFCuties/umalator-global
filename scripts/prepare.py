@@ -14,6 +14,7 @@ BASE_PATH = 'new URL(".",document.baseURI).pathname.replace(/\\/$/,"")'
 POINTER = 'globalThis.UmaFork'
 ROUTES = ('index.html', 'compare/index.html', 'skills/index.html', 'stamina/index.html')
 SUMMARY_CSS = '''
+.splitBtn[data-fork-json-drop]{outline:3px solid var(--fork-accent,#176fd1);outline-offset:2px}
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}
@@ -184,6 +185,10 @@ def integrate_bundle(bundle):
     bundle = replace_once(bundle, io[0], clipboard)
     item = match_once(bundle, rf'(\w+)\("li",null,\1\("button",\{{onClick:{paste}\}},"Paste from clipboard"\)\)')
     h = item[1]
+    save_load = match_once(bundle, rf'{h}\("div",\{{class:"pillBtn splitBtn btnType1"\}}(?=,{h}\("button",\{{onClick:[^{{}}]+\}},"Save & load"\))')
+    bundle = replace_once(bundle, save_load[0], save_load[0][:-1] +
+                          f',onDragOver:{POINTER}.dragBuildOver,onDragLeave:{POINTER}.dragBuildLeave,'
+                          f'onDrop:e=>{POINTER}.dropBuild(e,value=>{update}({deserialize}(value)))}}')
     menu = (
         item[0] + f',{h}("li",null,{h}("button",{{onClick:()=>{POINTER}.importFile'
         f'(value=>{update}({deserialize}(value)))}},"Import JSON")),'
@@ -380,6 +385,10 @@ def readable_changes(read, destination, sha):
                          f'{POINTER}.stringify(serializeUma(uma_GetCurrent()))')
     horse = replace_once(horse, 'navigator.clipboard.readText().then(JSON.parse)',
                          f'navigator.clipboard.readText().then({POINTER}.parse)')
+    save_load = '<div class="pillBtn splitBtn btnType1">'
+    horse = replace_once(horse, save_load, f'''<div class="pillBtn splitBtn btnType1"
+                                onDragOver={{{POINTER}.dragBuildOver}} onDragLeave={{{POINTER}.dragBuildLeave}}
+                                onDrop={{e => {POINTER}.dropBuild(e, value => setUma(deserializeUma(value)))}}>''')
     menu = '<li><button onClick={clipbdPaste}>Paste from clipboard</button></li>'
     horse = replace_once(horse, menu, menu + f'''
                                         <li><button onClick={{() => {POINTER}.importFile(value => setUma(deserializeUma(value)))}}>Import JSON</button></li>
