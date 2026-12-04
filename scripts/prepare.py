@@ -251,6 +251,24 @@ def readable_ocr_skip(source):
 \t\t\t</ul>''')
 
 
+def integrate_ocr_reading(bundle):
+    decode = match_once(bundle,
+        r'(?P<read>await \w+\(\w+,\w+,\w+,(?P<img>\w+)\)),(?P<level>\w+)=0,'
+        r'(?P<skills>\w+)=(?P<merge>\w+)\((?P<left>\w+)\)\.concat\((?P=merge)\((?P<right>\w+)\)\)'
+        r'\.map\((?P<line>\w+)=>\{let (?P<text>\w+)=(?P<normalize>\w+)\((?P=line)\.text\)'
+        r'\.replace\(/Lvl\(\\d\)\$/m,[^;]+;return\{candidates:(?P<closest>\w+)\((?P=text)\),bbox:(?P=line)\.bbox\}\}\)')
+    return replace_once(bundle, decode[0],
+        f'{decode["read"]},{{skills:{decode["skills"]},uniqueLv:{decode["level"]}}}='
+        f'globalThis.UmaForkOcr.decodeSkills({decode["img"]},[{decode["left"]},{decode["right"]}],'
+        f'{decode["normalize"]},{decode["closest"]},{decode["merge"]})')
+
+
+def readable_ocr_reading(source):
+    decode = match_once(source, r'let uniqueLv = 0;\s*const skills = cleanMultilineSkills\(skleft\)[\s\S]+?\n\t\}\);')
+    return replace_once(source, decode[0], 'const {skills, uniqueLv} = globalThis.UmaForkOcr.decodeSkills(\n'
+        '\t\tsrc, [skleft, skright], normalize, closest, cleanMultilineSkills);')
+
+
 def localize(text):
     return (text.replace('/uma-tools/icons', ASSETS + 'icons')
             .replace('/uma-tools/fonts', ASSETS + 'fonts')
@@ -456,7 +474,9 @@ def readable_changes(read, destination, sha):
                             </div>
                         </details>''')
     ocr = readable_ocr_skip(read('components/HorseOcr.tsx').decode())
-    for name, content in [('components/HorseDef.tsx', horse), ('components/HorseDefTypes.ts', horse_types), ('components/HorseOcr.tsx', ocr), ('umalator/app.tsx', app)]:
+    reader = readable_ocr_reading(read('components/ocr.ts').decode())
+    for name, content in [('components/HorseDef.tsx', horse), ('components/HorseDefTypes.ts', horse_types),
+                          ('components/HorseOcr.tsx', ocr), ('components/ocr.ts', reader), ('umalator/app.tsx', app)]:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(localize(content), encoding='utf-8')
@@ -634,6 +654,7 @@ def prepare(read, sha, dest, files):
     skills = json.loads(read(base + 'skill_data.json'))
     bundle = integrate_about(integrate_autosave(integrate_rating_bundle(integrate_bundle(read(base + 'bundle.js').decode()))), sha)
     bundle = integrate_ocr_skip(bundle)
+    bundle = integrate_ocr_reading(bundle)
     worker = read(base + 'simulator.worker.js').decode()
     bundle, worker, data = add_upcoming_data(read, bundle, worker, skills, meta)
     catalog = {'revision': sha, **data}
@@ -661,6 +682,8 @@ def prepare(read, sha, dest, files):
     io_version = sha256((dest / 'build-io.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/build-card.js', dest / 'build-card.js')
     card_version = sha256((dest / 'build-card.js').read_bytes()).hexdigest()[:12]
+    shutil.copyfile(files / 'overlay/ocr-reading.js', dest / 'ocr-reading.js')
+    ocr_version = sha256((dest / 'ocr-reading.js').read_bytes()).hexdigest()[:12]
     (dest / 'LICENSE').write_bytes(read('LICENSE'))
     readable_changes(read, dest / 'source-changes', sha)
     for route in ROUTES:
@@ -670,6 +693,7 @@ def prepare(read, sha, dest, files):
                             f'<script src="skill-catalog.js?v={catalog_version}"></script>\n'
                             f'\t\t<script src="build-io.js?v={io_version}"></script>\n'
                             f'\t\t<script src="build-card.js?v={card_version}"></script>\n'
+                            f'\t\t<script src="ocr-reading.js?v={ocr_version}"></script>\n'
                             f'\t\t<script src="bundle.js?v={bundle_version}"></script>')
         target = dest / route
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -681,6 +705,8 @@ def prepare(read, sha, dest, files):
             '<li><a href="components/HorseDef.tsx">Modified runner editor</a></li>'
             '<li><a href="components/HorseDefTypes.ts">Modified runner defaults</a></li>'
             '<li><a href="components/HorseOcr.tsx">OCR image skip option</a></li>'
+            '<li><a href="components/ocr.ts">Modified OCR reader</a></li>'
+            '<li><a href="../ocr-reading.js">OCR skill level and grade recognition</a></li>'
             '<li><a href="umalator/app.tsx">Modified app entry</a></li>'
             '<li><a href="../build-io.js">JSON compatibility and SP tracker</a></li>'
             '<li><a href="../build-card.js">Planned character PNG exporter</a></li>'

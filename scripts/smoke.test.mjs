@@ -226,7 +226,7 @@ test('compact editor preserves aptitude controls and centers mood beneath live r
 
 test('all original modes load the integrated bundle and the engine worker is present', () => {
   for (const route of ['index.html', 'compare/index.html', 'skills/index.html', 'stamina/index.html']) {
-    assert.match(read(route), /skill-catalog\.js[\s\S]+build-io\.js[\s\S]+build-card\.js[\s\S]+bundle\.js/);
+    assert.match(read(route), /skill-catalog\.js[\s\S]+build-io\.js[\s\S]+build-card\.js[\s\S]+ocr-reading\.js[\s\S]+bundle\.js/);
   }
   const bundle = read('bundle.js');
   for (const label of ['Save & load', 'Import JSON', 'Export JSON', 'Total base skill points including prerequisites']) {
@@ -243,6 +243,49 @@ test('all original modes load the integrated bundle and the engine worker is pre
   assert.equal([...bundle.matchAll(/compareSummary:!0/g)].length, 3);
   assert.match(bundle, /new URL\("\.",document\.baseURI\)/);
   assert.match(read('simulator.worker.js'), /postMessage/);
+});
+
+test('OCR recovers the innate level and separates single and double skill rings', () => {
+  const context = {UmaForkData: {skills}};
+  runInNewContext(read('ocr-reading.js'), context);
+  const cols = 1138, rows = 360;
+  const data = new Uint8Array(cols * rows * 4).fill(255);
+  function ring(centerX, centerY, radii) {
+    for (let y = centerY - 12; y <= centerY + 12; y++) {
+      for (let x = centerX - 12; x <= centerX + 12; x++) {
+        const distance = Math.hypot(x - centerX, y - centerY);
+        if (radii.some(radius => Math.abs(distance - radius) <= 1.4)) {
+          data.set([112, 60, 25, 255], (y * cols + x) * 4);
+        }
+      }
+    }
+  }
+  function line(text, word, y) {
+    const bbox = {x0: 100, y0: y - 11, x1: 250, y1: y + 11};
+    return {text, bbox, words: [{text: word, bbox}]};
+  }
+  const columns = [[
+    line('Bring on the Banquet! Ly] 5', '5', 50),
+    line('Spring Runner', 'Runner', 115),
+    line('Medium Corners &:', 'Corners', 180),
+    line('Front Runner Corners', 'Corners', 245),
+    line('This is not a unique Ly] 8', '8', 310),
+  ], []];
+  ring(272, 115, [10.5]);
+  ring(272, 180, [10.5, 5.5]);
+  const names = {
+    'BringontheBanquet!': ['110681', '910681'],
+    'SpringRunner': ['200171', '200172'], 'SpringRunner○': ['200172'],
+    'MediumCorners&:': ['201111', '201112'], 'MediumCorners◎': ['201111'],
+    'FrontRunnerCorners': ['201251', '201252'],
+  };
+  const result = context.UmaForkOcr.decodeSkills({cols, rows, data}, columns,
+    text => text.replace(/\s+/g, ''), text => names[text] ?? [], lines => lines);
+  assert.equal(result.uniqueLv, 5);
+  assert.deepEqual(Array.from(result.skills, skill => skill.candidates), [
+    ['110681', '910681'], ['200172'], ['201111'], ['201251', '201252'], [],
+  ]);
+  assert.match(read('bundle.js'), /globalThis\.UmaForkOcr\.decodeSkills\(/);
 });
 
 test('OCR Skip image button skips a crop without selecting a candidate', () => {

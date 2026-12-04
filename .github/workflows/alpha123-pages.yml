@@ -40,6 +40,7 @@ jobs:
             /components/HorseDef.tsx
             /components/HorseDefTypes.ts
             /components/HorseOcr.tsx
+            /components/ocr.ts
       - name: Build and test
         run: |
           python3 scripts/prepare.py upstream --sha "$(git -C upstream rev-parse HEAD)"
