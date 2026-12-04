@@ -614,7 +614,12 @@ def add_upcoming_data(read, bundle, worker, skills, meta):
         'upcomingSkills': {sid: names[sid][0] for sid in upcoming},
         'excludedUpcomingSkills': excluded,
         'skills': {
-            sid: {**merged_meta[sid], 'rarity': skill['rarity'], 'name': (names.get(sid) or ['Skill ' + sid])[0]}
+            # Global now gives evolutions their own selection groups. Their
+            # purchase costs still include the original gold/white chain,
+            # whose group is retained in the JP metadata.
+            sid: {**merged_meta[sid],
+                  **({'costGroupId': jp_meta[sid]['groupId']} if skill['rarity'] == 6 else {}),
+                  'rarity': skill['rarity'], 'name': (names.get(sid) or ['Skill ' + sid])[0]}
             for sid, skill in merged_skills.items()
         },
     }

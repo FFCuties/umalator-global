@@ -154,6 +154,30 @@ test('total skill points count each upgrade chain once', () => {
   assert.match(io.summary([white, '99999999']), /\+$/);
 });
 
+test('evolved skills retain purchase costs when upstream changes selection groups', () => {
+  // These two Ines evolutions lost 280 + 420 SP in the 2026-12-04 data update.
+  assert.equal(skills['103102111'].costGroupId, '20043');
+  assert.equal(skills['103102211'].costGroupId, '20125');
+  assert.equal(io.total(['103102111']), 280);
+  assert.equal(io.total(['103102211']), 420);
+  assert.equal(io.total(['103102111', '103102211']), 700);
+  assert.equal(io.total(['103102111', '200431', '200432']), 280);
+  assert.equal(io.total(['103102211', '201253', '201251', '201252']), 420);
+
+  const regrouped = {
+    ...skills,
+    '103102111': {...skills['103102111'], groupId: '10310211'},
+    '103102211': {...skills['103102211'], groupId: '10310221'},
+  };
+  const browser = {UmaForkData: {skills: regrouped}};
+  runInNewContext(read('build-io.js'), browser);
+  assert.equal(browser.UmaFork.total(['103102111', '103102211']), 700);
+  assert.equal(regrouped['103102111'].groupId, '10310211');
+  assert.equal(regrouped['103102211'].groupId, '10310221');
+  assert.equal(browser.UmaFork.total(['110311']), 0);
+  assert.equal(browser.UmaFork.total(['900201']), 200);
+});
+
 test('rating uses the current comparison aptitudes without modifying the saved build', () => {
   const build = {...kachi, aptitudes: Array(10).fill('B')};
   let rated;

@@ -17,10 +17,11 @@
   applyTheme();
   const groups = new Map();
   const costs = new Map();
+  const costGroup = skill => skill.costGroupId ?? skill.groupId;
   for (const [id, skill] of Object.entries(skills)) {
-    const group = groups.get(skill.groupId) ?? [];
+    const group = groups.get(costGroup(skill)) ?? [];
     group.push(id);
-    groups.set(skill.groupId, group);
+    groups.set(costGroup(skill), group);
   }
   const negative = id => skills[id].iconId.endsWith('4');
   for (const group of groups.values()) {
@@ -38,7 +39,7 @@
     const byGroup = new Map();
     for (const id of ids) {
       if (!Object.hasOwn(skills, id)) continue;
-      const group = skills[id].groupId;
+      const group = costGroup(skills[id]);
       byGroup.set(group, Math.max(byGroup.get(group) ?? 0, costs.get(id)));
     }
     return [...byGroup.values()].reduce((sum, cost) => sum + cost, 0);
