@@ -221,6 +221,89 @@ test('all original modes load the integrated bundle and the engine worker is pre
   assert.match(read('simulator.worker.js'), /postMessage/);
 });
 
+test('OCR Skip image button skips a crop without selecting a candidate', () => {
+  const bundle = read('bundle.js');
+  const name = bundle.match(/case 3:return \w+\((\w+),\{cv:/)[1];
+  const start = bundle.indexOf(`function ${name}(`);
+  const end = bundle.indexOf('function ', bundle.indexOf('isOpen:', start));
+  const prompt = bundle.slice(start, end);
+  const hooks = prompt.match(/let\[\w+,\w+\]=(\w+)\(!1\),\w+=(\w+)\(null\);(\w+)\(function/);
+  const h = prompt.match(/return (\w+)\("div",\{class:"ocrResolvePrompt"/)[1];
+  const picker = prompt.match(/\w+\((\w+),\{ids:Object.keys\((\w+)\)/);
+  const resolved = [];
+  const context = {
+    [hooks[1]]: () => [false, () => {}], [hooks[2]]: () => ({current: null}),
+    [hooks[3]]: () => {}, [h]: (tag, props, ...children) => ({tag, props, children}),
+    [picker[1]]: 'picker', [picker[2]]: {},
+    props: {candidates: [], resolve: id => resolved.push(id)},
+  };
+  const tree = runInNewContext(`${prompt};${name}(props)`, context);
+  const nodes = [];
+  function visit(node) {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    nodes.push(node);
+    node.children?.forEach(visit);
+  }
+  visit(tree);
+  const skip = nodes.find(node => node.tag === 'button' && node.children.includes('Skip image'));
+  assert.ok(skip);
+  assert.equal(skip.props.type, 'button');
+  assert.ok(nodes.some(node => node.tag === 'button' && node.children.includes('Other')));
+  skip.props.onClick();
+  // A button click also bubbles through the candidate list.
+  nodes.find(node => node.tag === 'ul').props.onClick({target: {closest: () => null}});
+  assert.deepEqual(resolved, [null]);
+});
+
+test('OCR skipping advances one conflict and preserves recognized skills', () => {
+  const bundle = read('bundle.js');
+  const resolver = bundle.match(/function (\w+)\((\w+)\)\{let \w+=[^{}]+?\.slice\(1\);[^{}]+?\}return \w+\("div",\{class:"horseOcr"\}/)[0].split('}return ')[0] + '}';
+  const name = resolver.match(/^function (\w+)/)[1];
+  const deps = resolver.match(/let \w+=[^?]+\?(\w+):.+?,\w+=(\w+)\.slice\(1\);(\w+)\(\w+\),(\w+)\(\w+\),\w+\.length==0&&\((\w+)\(4\),(\w+)\((\w+)\((\w+)\.stats,/);
+  function resolve(selected, settled, conflicts) {
+    const result = {};
+    const context = {
+      [deps[1]]: settled, [deps[2]]: conflicts,
+      [deps[3]]: value => result.skills = Array.from(value),
+      [deps[4]]: value => result.conflicts = Array.from(value),
+      [deps[5]]: value => result.stage = value,
+      [deps[6]]: value => result.preview = value,
+      [deps[7]]: (stats, aptitudes, uniqueLv, skills) => ({stats, aptitudes, uniqueLv, skills: Array.from(skills)}),
+      [deps[8]]: {stats: [1500,995,1170,1201,948], aptitudes: ['A'], uniqueLv: 5}, selected,
+    };
+    runInNewContext(`${resolver};${name}(selected)`, context);
+    return result;
+  }
+  const recognized = ['100011', '200162'];
+  const remaining = {candidates: ['200532']};
+  const next = resolve(null, recognized, [{candidates: []}, remaining]);
+  assert.deepEqual(next.skills, recognized);
+  assert.deepEqual(next.conflicts, [remaining]);
+  assert.equal(next.preview, undefined);
+  const final = resolve(null, recognized, [{candidates: []}]);
+  assert.equal(final.stage, 4);
+  assert.deepEqual(final.preview.skills, recognized);
+  assert.equal(final.preview.stats[0], 1500);
+  assert.deepEqual(resolve('200532', recognized, [{}]).preview.skills, [...recognized, '200532']);
+  assert.deepEqual(resolve(null, [], [{}]).preview.skills, []);
+});
+
+test('OCR preview supports skipping every detected skill', () => {
+  const bundle = read('bundle.js');
+  const makeUma = bundle.match(/function (\w+)\((\w+),(\w+),(\w+),(\w+)\)\{let \w+=\5\.find\([\s\S]*?uniqueLv:\4\}\}/)[0];
+  const name = makeUma.match(/^function (\w+)/)[1];
+  const defaults = makeUma.match(/\.\.\.(\w+),outfitId:/)[1];
+  const skillSet = makeUma.match(/skills:(\w+)\(/)[1];
+  const result = runInNewContext(`${makeUma};${name}([1500,995,1170,1201,948],Array(10).fill('A'),0,[])`, {
+    [defaults]: {starCount: 5}, [skillSet]: skills => new Set(skills),
+  });
+  assert.equal(result.outfitId, '');
+  assert.equal(result.starCount, 5);
+  assert.equal(result.speed, 1500);
+  assert.equal(result.skills.size, 0);
+});
+
 test('camera exports the current planned character to a complete, scalable card', () => {
   const card = realm.UmaForkCard;
   const selected = [white, lower];

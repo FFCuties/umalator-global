@@ -216,6 +216,41 @@ def integrate_bundle(bundle):
     return localize(bundle)
 
 
+def integrate_ocr_skip(bundle):
+    other = match_once(bundle, r'(\w+)\("li",\{key:"add"\},\1\("button",\{class:"skill addSkillButton",onClick:\w+\.bind\(null,!0\)\},\1\("span",null\),"Other"\)\)')
+    h = other[1]
+    # Derive the prompt props from its existing candidate click handler.
+    resolve = match_once(bundle, r'(\w+)\.resolve\(\w+\.dataset\.skillid\)')
+    bundle = replace_once(bundle, other[0], other[0] +
+        f',{h}("li",{{key:"skip"}},{h}("button",{{type:"button",class:"skill addSkillButton",'
+        f'title:"Ignore this image and continue without adding a skill",onClick:()=>{resolve[1]}.resolve(null)}},'
+        f'{h}("span",null),"Skip image"))')
+    settle = match_once(bundle, r'function \w+\((\w+)\)\{let (\w+)=(\w+)\.concat\(\[\1\]\),(\w+)=(\w+)\.slice\(1\);')
+    bundle = replace_once(bundle, settle[0], settle[0].replace(
+        f'{settle[3]}.concat([{settle[1]}])',
+        f'{settle[1]}==null?{settle[3]}:{settle[3]}.concat([{settle[1]}])'))
+    # Skipping the only detected skill must still open the editable preview.
+    assertion = match_once(bundle, r'console\.assert\(\w+!=null\);')
+    bundle = replace_once(bundle, assertion[0], '')
+    star = match_once(bundle, r'(\w+)=(\w+)\[0\]\.length==5\?(\w+)-3:\3-1;return\{\.\.\.(\w+),outfitId:(\w+),starCount:\1')
+    bundle = replace_once(bundle, star[0], star[0].replace(
+        f'{star[2]}[0].length==5?{star[3]}-3:{star[3]}-1',
+        f'{star[5]}==""?{star[4]}.starCount:{star[2]}[0]?.length==5?{star[3]}-3:{star[3]}-1'))
+    return bundle
+
+
+def readable_ocr_skip(source):
+    source = replace_once(source, '\tconsole.assert(unique != null);', '')
+    source = replace_once(source, 'const starCount = skills[0].length == 5 ? uniqueLv - 3 : uniqueLv - 1;',
+        'const starCount = unique == null ? DEFAULT_HORSE_STATE.starCount : skills[0]?.length == 5 ? uniqueLv - 3 : uniqueLv - 1;')
+    source = replace_once(source, 'const newSettled = settled.concat([skillid]);',
+        'const newSettled = skillid == null ? settled : settled.concat([skillid]);')
+    return replace_once(source, '\t\t\t</ul>', '''\t\t\t\t<li key="skip">
+\t\t\t\t\t<button type="button" class="skill addSkillButton" title="Ignore this image and continue without adding a skill" onClick={() => props.resolve(null)}><span></span>Skip image</button>
+\t\t\t\t</li>
+\t\t\t</ul>''')
+
+
 def localize(text):
     return (text.replace('/uma-tools/icons', ASSETS + 'icons')
             .replace('/uma-tools/fonts', ASSETS + 'fonts')
@@ -420,7 +455,8 @@ def readable_changes(read, destination, sha):
                                 <a href="LICENSE">GPL-3.0</a>
                             </div>
                         </details>''')
-    for name, content in [('components/HorseDef.tsx', horse), ('components/HorseDefTypes.ts', horse_types), ('umalator/app.tsx', app)]:
+    ocr = readable_ocr_skip(read('components/HorseOcr.tsx').decode())
+    for name, content in [('components/HorseDef.tsx', horse), ('components/HorseDefTypes.ts', horse_types), ('components/HorseOcr.tsx', ocr), ('umalator/app.tsx', app)]:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(localize(content), encoding='utf-8')
@@ -592,6 +628,7 @@ def prepare(read, sha, dest, files):
     meta = json.loads(read(base + 'skill_meta.json'))
     skills = json.loads(read(base + 'skill_data.json'))
     bundle = integrate_about(integrate_autosave(integrate_rating_bundle(integrate_bundle(read(base + 'bundle.js').decode()))), sha)
+    bundle = integrate_ocr_skip(bundle)
     worker = read(base + 'simulator.worker.js').decode()
     bundle, worker, data = add_upcoming_data(read, bundle, worker, skills, meta)
     catalog = {'revision': sha, **data}
@@ -638,6 +675,7 @@ def prepare(read, sha, dest, files):
             f'<ul><li><a href="https://github.com/alpha123/uma-tools/tree/{sha}">Alpha123 source at {sha[:7]}</a></li>'
             '<li><a href="components/HorseDef.tsx">Modified runner editor</a></li>'
             '<li><a href="components/HorseDefTypes.ts">Modified runner defaults</a></li>'
+            '<li><a href="components/HorseOcr.tsx">OCR image skip option</a></li>'
             '<li><a href="umalator/app.tsx">Modified app entry</a></li>'
             '<li><a href="../build-io.js">JSON compatibility and SP tracker</a></li>'
             '<li><a href="../build-card.js">Planned character PNG exporter</a></li>'
