@@ -187,7 +187,11 @@ const presets = (CC_GLOBAL ? [
 	{type: EventType.CM, name: 'Leo Cup', date: '2025-10-30', courseId: 10906, season: Season.Summer, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday},
 	{type: EventType.CM, name: 'Cancer Cup', date: '2025-10-07', courseId: 10602, season: Season.Summer, ground: GroundCondition.Yielding, weather: Weather.Sunny, time: Time.Midday},
 	{type: EventType.CM, name: 'Gemini Cup', date: '2025-09-11', courseId: 10811, season: Season.Spring, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday},
-	{type: EventType.CM, name: 'Taurus Cup', date: '2025-08-21', courseId: 10606, season: Season.Spring, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday}
+	{type: EventType.CM, name: 'Taurus Cup', date: '2025-08-21', courseId: 10606, season: Season.Spring, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday},
+	// Japanese server presets; exact January/February dates are not yet announced.
+	{type: EventType.LOH, name: 'JP: February 2027 LoH', date: '2027-02-15' /* mid-month sort anchor */, courseId: 11404, season: Season.Winter, time: Time.Midday},
+	{type: EventType.CM, name: 'JP: January 2027 CM CLASSIC', date: '2027-01-31' /* late-month sort anchor */, courseId: 10606, season: Season.Winter, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday},
+	{type: EventType.CM, name: 'JP: December 2026 CM LONG', date: '2026-12-21', courseId: 10506, season: Season.Winter, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday}
 ] : [
 	{type: EventType.CM, date: '2026-09-30' /* TODO date */, courseId: 10603, season: Season.Autumn, ground: GroundCondition.Good, weather: Weather.Sunny, time: Time.Midday},
 	{type: EventType.LOH, date: '2026-08-31' /* TODO date */, courseId: 10504, season: Season.Summer, time: Time.Midday},
