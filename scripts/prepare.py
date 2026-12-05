@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import shutil
+from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
@@ -481,7 +482,7 @@ def readable_rating_changes(horse, app):
     return horse, app
 
 
-def readable_changes(read, destination, sha):
+def readable_changes(read, destination, sha, preset_labels):
     horse = read('components/HorseDef.tsx').decode()
     horse = replace_once(horse, "u.outfits[id] + ' ' + u.name[1]",
                          "u.outfits[id].epithet + ' ' + u.name[1] + ' ' + id")
@@ -506,7 +507,7 @@ def readable_changes(read, destination, sha):
                     <output class="fork-sp" title="Total base skill points including prerequisites">{{
                         {POINTER}.summary(uma_GetCurrent().skills.values())
                     }}</output>''')
-    app = readable_race_presets(read('umalator/app.tsx').decode())
+    app = readable_race_presets(read('umalator/app.tsx').decode(), preset_labels)
     app = replace_once(app, "'/uma-tools/umalator-global'", BASE_PATH)
     app = replace_once(app, 'initTelemetry();', '// The fork does not initialize upstream analytics.')
     horse, app = readable_rating_changes(horse, app)
@@ -600,7 +601,7 @@ COURSE_ANCHOR = '{"10101":{corners:'
 TRACK_NAMES_ANCHOR = '{"10001":['
 
 
-def jp_preset_entries(readable=False):
+def jp_preset_entries(labels, readable=False):
     seasons = ('Spring', 'Summer', 'Autumn', 'Winter')
     ground_conditions = ('Good', 'Yielding', 'Soft', 'Heavy')
     weathers = ('Sunny', 'Cloudy', 'Rainy', 'Snowy')
@@ -610,12 +611,8 @@ def jp_preset_entries(readable=False):
         return f'{enum}.{name}' if readable else str(names.index(name) + 1)
 
     entries = []
-    for date, event, name, course, season, *conditions in JP_RACE_PRESETS:
+    for label, (date, event, _, course, season, *conditions) in zip(labels, JP_RACE_PRESETS):
         ground, weather, time = conditions + ['Good', 'Sunny', 'Midday'][len(conditions):]
-        cup = name.endswith(' Cup 2')
-        label = f'{name} (JP)' if cup else ' '.join(filter(None, ('JP', date, event, name)))
-        if len(date) == 7:
-            label += ' (announced)'
         kind = ('EventType.CM' if event == 'CM' else 'EventType.LOH') if readable else str(int(event == 'LoH'))
         grade = 'Grade.G1' if readable else '100'
         entries.append(f'{{type:{kind}, name:{json.dumps(label)}, date:new Date("{date}"), courseId:{course}, '
@@ -625,16 +622,16 @@ def jp_preset_entries(readable=False):
     return '[\n\t' + ',\n\t'.join(entries) + '\n]'
 
 
-def race_preset_options(upstream, readable=False):
-    entries = jp_preset_entries(readable)
+def race_preset_options(upstream, labels, readable=False):
+    entries = jp_preset_entries(labels, readable)
     return (f'[...{upstream}].reverse().concat({entries}.filter('
-            f'jp => !{upstream}.some(global => jp.name === global.name + " (JP)")))')
+            f'jp => !{upstream}.some(global => jp.name === global.name)))')
 
 
-def readable_race_presets(app):
+def readable_race_presets(app, labels):
     anchor = 'const DEFAULT_COURSE_ID = DEFAULT_PRESET.courseId;'
     app = replace_once(app, anchor, anchor + '\nconst presetOptions = CC_GLOBAL ? '
-                       + race_preset_options('presets', readable=True) + ' : presets;')
+                       + race_preset_options('presets', labels, readable=True) + ' : presets;')
     picker = match_once(app, r'const RacePresets = memo\([\s\S]+?\n\}, K\(true\)\);')[0]
     updated = picker.replace('presets', 'presetOptions')
     updated = replace_once(updated,
@@ -647,7 +644,7 @@ def readable_race_presets(app):
     return replace_once(app, picker, updated)
 
 
-def integrate_race_presets(bundle):
+def integrate_race_presets(bundle, labels):
     # The upstream default stays tied to the Global schedule. Only the picker
     # uses the expanded list, so JP events cannot change the initial course.
     default, upstream = match_once(bundle,
@@ -672,7 +669,30 @@ def integrate_race_presets(bundle):
                + handler)
     bundle = replace_once(bundle, picker[0], updated)
     anchor = match_once(bundle, rf',[\w$]+={re.escape(default)}\.courseId;')[0]
-    return replace_once(bundle, anchor, anchor + f'const {options}={race_preset_options(upstream)};')
+    return replace_once(bundle, anchor, anchor + f'const {options}={race_preset_options(upstream, labels)};')
+
+
+def race_preset_labels(courses, track_names):
+    base_labels = []
+    for _, event, name, course_id, *_ in JP_RACE_PRESETS:
+        if name.endswith(' Cup 2'):
+            base_labels.append(name)
+        else:
+            course = courses[str(course_id)]
+            track = track_names[str(course['raceTrackId'])][1]
+            event_label = f'{event} {name}' if name else event
+            base_labels.append(f'{event_label} - {track} {course["distance"]:.0f}m')
+
+    totals = Counter(base_labels)
+    occurrences = Counter()
+    labels = []
+    for base, (date, *_) in zip(base_labels, JP_RACE_PRESETS):
+        occurrences[base] += 1
+        label = f'{base} ({occurrences[base]})' if totals[base] > 1 else base
+        if len(date) == 7:
+            label += ' (announced)'
+        labels.append(label)
+    return labels
 
 
 def add_race_courses(bundle, worker, jp_bundle):
@@ -690,10 +710,12 @@ def add_race_courses(bundle, worker, jp_bundle):
 
     added_courses = {id: jp_courses[id] for id in sorted(ids - courses.keys())}
     added_worker_courses = {id: jp_courses[id] for id in sorted(ids - worker_courses.keys())}
-    tracks = {str((courses | added_courses)[id]['raceTrackId']) for id in ids}
+    available_courses = courses | added_courses
+    tracks = {str(available_courses[id]['raceTrackId']) for id in ids}
+    added_names = {id: jp_names[id] for id in sorted(tracks - names.keys())}
     bundle = extend(bundle, course_literal, added_courses)
-    bundle = extend(bundle, track_literal, {id: jp_names[id] for id in sorted(tracks - names.keys())})
-    return bundle, extend(worker, worker_literal, added_worker_courses)
+    bundle = extend(bundle, track_literal, added_names)
+    return bundle, extend(worker, worker_literal, added_worker_courses), race_preset_labels(available_courses, names | added_names)
 
 
 def unique_id(outfit_id, offset):
@@ -805,12 +827,13 @@ def prepare(read, sha, dest, files):
     base = 'umalator-global/'
     meta = json.loads(read(base + 'skill_meta.json'))
     skills = json.loads(read(base + 'skill_data.json'))
-    bundle = integrate_race_presets(read(base + 'bundle.js').decode())
+    bundle = read(base + 'bundle.js').decode()
+    worker = read(base + 'simulator.worker.js').decode()
+    bundle, worker, preset_labels = add_race_courses(bundle, worker, read('umalator/bundle.js').decode())
+    bundle = integrate_race_presets(bundle, preset_labels)
     bundle = integrate_about(integrate_autosave(integrate_rating_bundle(integrate_bundle(bundle))), sha)
     bundle = integrate_ocr_skip(bundle)
     bundle = integrate_ocr_reading(bundle)
-    worker = read(base + 'simulator.worker.js').decode()
-    bundle, worker = add_race_courses(bundle, worker, read('umalator/bundle.js').decode())
     bundle, worker, data = add_upcoming_data(read, bundle, worker, skills, meta)
     catalog = {'revision': sha, **data}
     skills = data['skills']
@@ -840,7 +863,7 @@ def prepare(read, sha, dest, files):
     shutil.copyfile(files / 'overlay/ocr-reading.js', dest / 'ocr-reading.js')
     ocr_version = sha256((dest / 'ocr-reading.js').read_bytes()).hexdigest()[:12]
     (dest / 'LICENSE').write_bytes(read('LICENSE'))
-    readable_changes(read, dest / 'source-changes', sha)
+    readable_changes(read, dest / 'source-changes', sha, preset_labels)
     for route in ROUTES:
         html = read(base + route).decode()
         html = replace_once(html, 'href="bundle.css"', f'href="bundle.css?v={css_version}"')
