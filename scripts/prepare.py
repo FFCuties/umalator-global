@@ -4,7 +4,6 @@ import argparse
 import json
 import re
 import shutil
-from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
@@ -625,13 +624,23 @@ def jp_preset_entries(labels, readable=False):
 def race_preset_options(upstream, labels, readable=False):
     entries = jp_preset_entries(labels, readable)
     return (f'[...{upstream}].reverse().concat({entries}.filter('
-            f'jp => !{upstream}.some(global => jp.name === global.name)))')
+            f'jp => !jp.name.endsWith(" Cup 2") || !{upstream}.some(global => jp.name === global.name)))')
+
+
+def numbered_preset_names(options, readable=False):
+    cm = 'EventType.CM' if readable else '0'
+    return ('(() => { const counts = [0, 0]; return '
+            + f'{options}.map(p => `${{p.type === {cm} ? "CM" : "LoH"}} ${{++counts[p.type]}} '
+            + f'${{p.name || (p.type === {cm} ? "Champions Meeting" : "League of Heroes")}}`);'
+            + ' })()')
 
 
 def readable_race_presets(app, labels):
     anchor = 'const DEFAULT_COURSE_ID = DEFAULT_PRESET.courseId;'
     app = replace_once(app, anchor, anchor + '\nconst presetOptions = CC_GLOBAL ? '
-                       + race_preset_options('presets', labels, readable=True) + ' : presets;')
+                       + race_preset_options('presets', labels, readable=True) + ' : presets;'
+                       + '\nconst presetNames = CC_GLOBAL ? '
+                       + numbered_preset_names('presetOptions', readable=True) + ' : null;')
     picker = match_once(app, r'const RacePresets = memo\([\s\S]+?\n\}, K\(true\)\);')[0]
     updated = picker.replace('presets', 'presetOptions')
     updated = replace_once(updated,
@@ -641,6 +650,7 @@ def readable_race_presets(app, labels):
 	const selectedIdx = choice >= 0 && matches(presetOptions[choice]) ? choice :
 		matches(DEFAULT_PRESET) ? presetOptions.indexOf(DEFAULT_PRESET) : presetOptions.findIndex(matches);''')
     updated = replace_once(updated, 'if (i > -1) {', 'if (i > -1) {\n\t\t\tsetChoice(i);')
+    updated = replace_once(updated, '{p.name ||', '{presetNames?.[i] || p.name ||')
     return replace_once(app, picker, updated)
 
 
@@ -658,40 +668,29 @@ def integrate_race_presets(bundle, labels):
         rf'(?P<selected>[\w$]+)={re.escape(upstream)}\.findIndex\('
         r'(?P<matches>[\w$]+=>[\w$]+\.courseId==[\w$]+&&[\w$]+\([\w$]+\.racedef,[\w$]+\))\);'
         r'(?P<handler>function [\w$]+\([\w$]+\)\{let (?P<index>[\w$]+)=\+[\w$]+\.currentTarget\.value;'
-        r'[\s\S]+?\{class:"presetSelect"\}[\s\S]+?\.map\()')
-    bindings, selected, matches, handler, index = picker.groups()
+        r'[\s\S]+?\{class:"presetSelect"\}[\s\S]+?\.map\(\((?P<entry>[\w$]+),(?P<option>[\w$]+)\)=>'
+        r'[\w$]+\("option",\{value:(?P=option),selected:(?P=option)==(?P=selected)\},(?P=entry)\.name\|\|)')
+    bindings, selected, matches, handler, index, entry, option = picker.groups()
     options = 'forkPresetOptions'
     handler = re.sub(rf'(?<![\w$]){re.escape(upstream)}(?=\[|\.map\()', options, handler)
     handler = replace_once(handler, f'{index}>-1&&(', f'{index}>-1&&(setPresetChoice({index}),')
+    handler = replace_once(handler, f'{entry}.name||', f'forkPresetNames[{option}]||')
     updated = (f'let{bindings};const [presetChoice,setPresetChoice]={state_hook}(-1),'
                f'matchesPreset={matches},{selected}=presetChoice>=0&&matchesPreset({options}[presetChoice])'
                f'?presetChoice:matchesPreset({default})?{options}.indexOf({default}):{options}.findIndex(matchesPreset);'
                + handler)
     bundle = replace_once(bundle, picker[0], updated)
     anchor = match_once(bundle, rf',[\w$]+={re.escape(default)}\.courseId;')[0]
-    return replace_once(bundle, anchor, anchor + f'const {options}={race_preset_options(upstream, labels)};')
+    return replace_once(bundle, anchor, anchor + f'const {options}={race_preset_options(upstream, labels)};'
+                        + f'const forkPresetNames={numbered_preset_names(options)};')
 
 
-def race_preset_labels(courses, track_names):
-    base_labels = []
-    for _, event, name, course_id, *_ in JP_RACE_PRESETS:
-        if name.endswith(' Cup 2'):
-            base_labels.append(name)
-        else:
-            course = courses[str(course_id)]
-            track = track_names[str(course['raceTrackId'])][1]
-            event_label = f'{event} {name}' if name else event
-            base_labels.append(f'{event_label} - {track} {course["distance"]:.0f}m')
-
-    totals = Counter(base_labels)
-    occurrences = Counter()
+def race_preset_labels(courses):
+    distance_classes = {1: 'Sprint', 2: 'Mile', 3: 'Classic', 4: 'Long'}
     labels = []
-    for base, (date, *_) in zip(base_labels, JP_RACE_PRESETS):
-        occurrences[base] += 1
-        label = f'{base} ({occurrences[base]})' if totals[base] > 1 else base
-        if len(date) == 7:
-            label += ' (announced)'
-        labels.append(label)
+    for _, _, name, course_id, *_ in JP_RACE_PRESETS:
+        course = courses[str(course_id)]
+        labels.append(name or ('Dirt' if course['surface'] == 2 else distance_classes[course['distanceType']]))
     return labels
 
 
@@ -715,7 +714,7 @@ def add_race_courses(bundle, worker, jp_bundle):
     added_names = {id: jp_names[id] for id in sorted(tracks - names.keys())}
     bundle = extend(bundle, course_literal, added_courses)
     bundle = extend(bundle, track_literal, added_names)
-    return bundle, extend(worker, worker_literal, added_worker_courses), race_preset_labels(available_courses, names | added_names)
+    return bundle, extend(worker, worker_literal, added_worker_courses), race_preset_labels(available_courses)
 
 
 def unique_id(outfit_id, offset):
