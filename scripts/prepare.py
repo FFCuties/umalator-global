@@ -13,6 +13,61 @@ ASSETS = "https://alpha123.github.io/uma-tools/"
 BASE_PATH = 'new URL(".",document.baseURI).pathname.replace(/\\/$/,"")'
 POINTER = 'globalThis.UmaFork'
 ROUTES = ('index.html', 'compare/index.html', 'skills/index.html', 'stamina/index.html')
+# JP starts after Aquarius Cup 2 in the original event sequence (February 2023).
+# Dates are the first racing day. Month-only dates are announced course presets.
+# Recent conditions: umamusume.jp/news/detail?id=3545 and ?id=3587.
+# LoH randomizes weather and ground. Its presets use the upstream sunny/firm defaults.
+JP_RACE_PRESETS = (
+    ('2023-03-14', 'CM',  'Pisces Cup 2', 10504, 'Spring', 'Good', 'Sunny'),
+    ('2023-04-13', 'CM',  'Aries Cup 2', 10811, 'Spring', 'Good', 'Sunny'),
+    ('2023-05-12', 'LoH', '',             10606, 'Spring'),
+    ('2023-06-13', 'CM',  'MILE',         10602, 'Spring', 'Heavy', 'Rainy'),
+    ('2023-07-13', 'LoH', '',             10501, 'Summer'),
+    ('2023-08-18', 'CM',  'DIRT',         11402, 'Summer', 'Good', 'Sunny'),
+    ('2023-09-13', 'LoH', '',             10810, 'Autumn'),
+    ('2023-10-13', 'CM',  'CLASSIC',      11203, 'Autumn', 'Soft', 'Rainy'),
+    ('2023-11-12', 'LoH', '',             10805, 'Autumn'),
+    ('2023-12-14', 'CM',  'LONG',         10506, 'Winter', 'Soft', 'Snowy'),
+    ('2024-01-12', 'LoH', '',             11303, 'Winter', 'Good', 'Sunny', 'Evening'),
+    ('2024-02-18', 'CM',  'SPRINT',       10902, 'Winter', 'Yielding', 'Cloudy'),
+    ('2024-04-13', 'CM',  'MILE',         10903, 'Spring', 'Good', 'Sunny'),
+    ('2024-05-14', 'LoH', '',             10811, 'Spring'),
+    ('2024-06-20', 'CM',  'CLASSIC',      10606, 'Spring', 'Soft', 'Cloudy'),
+    ('2024-07-22', 'LoH', '',             10301, 'Summer'),
+    ('2024-08-25', 'CM',  'DIRT',         10708, 'Summer', 'Good', 'Sunny'),
+    ('2024-09-23', 'LoH', '',             10805, 'Autumn'),
+    ('2024-10-23', 'CM',  'CLASSIC',      10604, 'Autumn', 'Good', 'Sunny'),
+    ('2024-11-21', 'LoH', '',             10808, 'Autumn'),
+    ('2024-12-22', 'CM',  'LONG',         10506, 'Winter', 'Yielding', 'Cloudy'),
+    ('2025-01-24', 'CM',  'CLASSIC',      10907, 'Winter', 'Soft', 'Rainy'),
+    ('2025-02-16', 'LoH', '',             10501, 'Winter'),
+    ('2025-03-25', 'CM',  'MILE',         10903, 'Spring', 'Good', 'Sunny'),
+    ('2025-04-23', 'CM',  'LONG',         10811, 'Spring', 'Good', 'Sunny'),
+    ('2025-05-24', 'LoH', '',             11103, 'Spring', 'Good', 'Sunny', 'Night'),
+    ('2025-06-21', 'CM',  'CLASSIC',      10606, 'Spring', 'Good', 'Sunny'),
+    ('2025-07-25', 'CM',  'CLASSIC',      10906, 'Summer', 'Yielding', 'Cloudy'),
+    ('2025-08-15', 'LoH', '',             10105, 'Summer'),
+    ('2025-09-22', 'CM',  'CLASSIC',      10807, 'Autumn', 'Good', 'Sunny'),
+    ('2025-10-23', 'CM',  'SPRINT',       10302, 'Autumn', 'Good', 'Cloudy'),
+    ('2025-11-21', 'LoH', '',             11502, 'Autumn'),
+    ('2025-12-21', 'CM',  'MILE',         10903, 'Winter', 'Good', 'Sunny'),
+    ('2026-01-22', 'CM',  'LONG',         10506, 'Winter', 'Good', 'Sunny'),
+    ('2026-02-15', 'LoH', '',             10602, 'Winter'),
+    ('2026-03-22', 'CM',  'CLASSIC',      11703, 'Spring', 'Good', 'Sunny'),
+    ('2026-04-23', 'CM',  'DIRT',         11709, 'Spring', 'Good', 'Sunny'),
+    ('2026-05-22', 'LoH', '',             10801, 'Spring'),
+    ('2026-06-23', 'CM',  'CLASSIC',      10606, 'Spring', 'Soft', 'Cloudy'),
+    ('2026-07-24', 'CM',  'LONG',         10507, 'Summer', 'Good', 'Sunny'),
+    ('2026-08-14', 'LoH', '',             10504, 'Summer'),
+    ('2026-09-18', 'CM',  'MILE',         10603, 'Autumn', 'Good', 'Sunny'),
+    ('2026-09-29', 'CM',  'CLASSIC',      11203, 'Autumn', 'Heavy', 'Sunny'),
+    ('2026-10-20', 'CM',  'CLASSIC',      10808, 'Autumn', 'Good', 'Cloudy'),
+    ('2026-11-22', 'LoH', '',             10810, 'Autumn'),
+    ('2026-12-21', 'CM',  'LONG',         10506, 'Winter', 'Good', 'Sunny'),
+    ('2027-01',    'CM',  'CLASSIC',      10606, 'Winter', 'Good', 'Sunny'),
+    ('2027-02',    'LoH', '',             11404, 'Winter'),
+)
+
 SUMMARY_CSS = '''
 .splitBtn[data-fork-json-drop]{outline:3px solid var(--fork-accent,#176fd1);outline-offset:2px}
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
@@ -451,7 +506,7 @@ def readable_changes(read, destination, sha):
                     <output class="fork-sp" title="Total base skill points including prerequisites">{{
                         {POINTER}.summary(uma_GetCurrent().skills.values())
                     }}</output>''')
-    app = read('umalator/app.tsx').decode()
+    app = readable_race_presets(read('umalator/app.tsx').decode())
     app = replace_once(app, "'/uma-tools/umalator-global'", BASE_PATH)
     app = replace_once(app, 'initTelemetry();', '// The fork does not initialize upstream analytics.')
     horse, app = readable_rating_changes(horse, app)
@@ -541,6 +596,104 @@ def bundled_object(source, anchor):
 
 UMA_ANCHOR = '{"1001":{name:'
 SKILL_NAMES_ANCHOR = '{"1000011":['
+COURSE_ANCHOR = '{"10101":{corners:'
+TRACK_NAMES_ANCHOR = '{"10001":['
+
+
+def jp_preset_entries(readable=False):
+    seasons = ('Spring', 'Summer', 'Autumn', 'Winter')
+    ground_conditions = ('Good', 'Yielding', 'Soft', 'Heavy')
+    weathers = ('Sunny', 'Cloudy', 'Rainy', 'Snowy')
+    times = ('Morning', 'Midday', 'Evening', 'Night')
+
+    def value(enum, names, name):
+        return f'{enum}.{name}' if readable else str(names.index(name) + 1)
+
+    entries = []
+    for date, event, name, course, season, *conditions in JP_RACE_PRESETS:
+        ground, weather, time = conditions + ['Good', 'Sunny', 'Midday'][len(conditions):]
+        cup = name.endswith(' Cup 2')
+        label = f'{name} (JP)' if cup else ' '.join(filter(None, ('JP', date, event, name)))
+        if len(date) == 7:
+            label += ' (announced)'
+        kind = ('EventType.CM' if event == 'CM' else 'EventType.LOH') if readable else str(int(event == 'LoH'))
+        grade = 'Grade.G1' if readable else '100'
+        entries.append(f'{{type:{kind}, name:{json.dumps(label)}, date:new Date("{date}"), courseId:{course}, '
+                       f'racedef:{{ground:{value("GroundCondition", ground_conditions, ground)}, '
+                       f'weather:{value("Weather", weathers, weather)}, season:{value("Season", seasons, season)}, '
+                       f'time:{value("Time", times, time)}, grade:{grade}}}}}')
+    return '[\n\t' + ',\n\t'.join(entries) + '\n]'
+
+
+def race_preset_options(upstream, readable=False):
+    entries = jp_preset_entries(readable)
+    return (f'[...{upstream}].reverse().concat({entries}.filter('
+            f'jp => !{upstream}.some(global => jp.name === global.name + " (JP)")))')
+
+
+def readable_race_presets(app):
+    anchor = 'const DEFAULT_COURSE_ID = DEFAULT_PRESET.courseId;'
+    app = replace_once(app, anchor, anchor + '\nconst presetOptions = CC_GLOBAL ? '
+                       + race_preset_options('presets', readable=True) + ' : presets;')
+    picker = match_once(app, r'const RacePresets = memo\([\s\S]+?\n\}, K\(true\)\);')[0]
+    updated = picker.replace('presets', 'presetOptions')
+    updated = replace_once(updated,
+        'const selectedIdx = presetOptions.findIndex(p => p.courseId == courseId && shallowEquals(p.racedef, racedef));',
+        '''const [choice, setChoice] = useState(-1);
+	const matches = (p: typeof presets[number]) => p.courseId == courseId && shallowEquals(p.racedef, racedef);
+	const selectedIdx = choice >= 0 && matches(presetOptions[choice]) ? choice :
+		matches(DEFAULT_PRESET) ? presetOptions.indexOf(DEFAULT_PRESET) : presetOptions.findIndex(matches);''')
+    updated = replace_once(updated, 'if (i > -1) {', 'if (i > -1) {\n\t\t\tsetChoice(i);')
+    return replace_once(app, picker, updated)
+
+
+def integrate_race_presets(bundle):
+    # The upstream default stays tied to the Global schedule. Only the picker
+    # uses the expanded list, so JP events cannot change the initial course.
+    default, upstream = match_once(bundle,
+        r'([\w$]+)=([\w$]+)\[Math\.max\(\2\.findIndex\('
+        r'\([\w$]+=>[\w$]+=>[\w$]+\.date<[\w$]+\)\(new Date\)\)-1,0\)\]').groups()
+    state_hook = match_once(bundle,
+        r'chartMode:"all",chartSkills:null\}\)\),\[[\w$]+,[\w$]+\]=([\w$]+)\(!1\);')[1]
+    picker = match_once(bundle,
+        rf'let(?P<bindings>\[[\w$]+,[\w$]+\]=[\w$]+\([\w$]+\.courseId\),'
+        r'\[[\w$]+,[\w$]+\]=[\w$]+\([\w$]+\.racedef\)),'
+        rf'(?P<selected>[\w$]+)={re.escape(upstream)}\.findIndex\('
+        r'(?P<matches>[\w$]+=>[\w$]+\.courseId==[\w$]+&&[\w$]+\([\w$]+\.racedef,[\w$]+\))\);'
+        r'(?P<handler>function [\w$]+\([\w$]+\)\{let (?P<index>[\w$]+)=\+[\w$]+\.currentTarget\.value;'
+        r'[\s\S]+?\{class:"presetSelect"\}[\s\S]+?\.map\()')
+    bindings, selected, matches, handler, index = picker.groups()
+    options = 'forkPresetOptions'
+    handler = re.sub(rf'(?<![\w$]){re.escape(upstream)}(?=\[|\.map\()', options, handler)
+    handler = replace_once(handler, f'{index}>-1&&(', f'{index}>-1&&(setPresetChoice({index}),')
+    updated = (f'let{bindings};const [presetChoice,setPresetChoice]={state_hook}(-1),'
+               f'matchesPreset={matches},{selected}=presetChoice>=0&&matchesPreset({options}[presetChoice])'
+               f'?presetChoice:matchesPreset({default})?{options}.indexOf({default}):{options}.findIndex(matchesPreset);'
+               + handler)
+    bundle = replace_once(bundle, picker[0], updated)
+    anchor = match_once(bundle, rf',[\w$]+={re.escape(default)}\.courseId;')[0]
+    return replace_once(bundle, anchor, anchor + f'const {options}={race_preset_options(upstream)};')
+
+
+def add_race_courses(bundle, worker, jp_bundle):
+    course_literal, courses = bundled_object(bundle, COURSE_ANCHOR)
+    worker_literal, worker_courses = bundled_object(worker, COURSE_ANCHOR)
+    _, jp_courses = bundled_object(jp_bundle, COURSE_ANCHOR)
+    track_literal, names = bundled_object(bundle, TRACK_NAMES_ANCHOR)
+    _, jp_names = bundled_object(jp_bundle, TRACK_NAMES_ANCHOR)
+    ids = {str(preset[3]) for preset in JP_RACE_PRESETS}
+
+    def extend(source, literal, additions):
+        if not additions:
+            return source
+        return replace_once(source, literal, literal[:-1] + ',' + json.dumps(additions)[1:])
+
+    added_courses = {id: jp_courses[id] for id in sorted(ids - courses.keys())}
+    added_worker_courses = {id: jp_courses[id] for id in sorted(ids - worker_courses.keys())}
+    tracks = {str((courses | added_courses)[id]['raceTrackId']) for id in ids}
+    bundle = extend(bundle, course_literal, added_courses)
+    bundle = extend(bundle, track_literal, {id: jp_names[id] for id in sorted(tracks - names.keys())})
+    return bundle, extend(worker, worker_literal, added_worker_courses)
 
 
 def unique_id(outfit_id, offset):
@@ -652,10 +805,12 @@ def prepare(read, sha, dest, files):
     base = 'umalator-global/'
     meta = json.loads(read(base + 'skill_meta.json'))
     skills = json.loads(read(base + 'skill_data.json'))
-    bundle = integrate_about(integrate_autosave(integrate_rating_bundle(integrate_bundle(read(base + 'bundle.js').decode()))), sha)
+    bundle = integrate_race_presets(read(base + 'bundle.js').decode())
+    bundle = integrate_about(integrate_autosave(integrate_rating_bundle(integrate_bundle(bundle))), sha)
     bundle = integrate_ocr_skip(bundle)
     bundle = integrate_ocr_reading(bundle)
     worker = read(base + 'simulator.worker.js').decode()
+    bundle, worker = add_race_courses(bundle, worker, read('umalator/bundle.js').decode())
     bundle, worker, data = add_upcoming_data(read, bundle, worker, skills, meta)
     catalog = {'revision': sha, **data}
     skills = data['skills']
