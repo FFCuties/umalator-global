@@ -52,7 +52,7 @@ test('export opens Save As with the existing filename and respects cancellation'
   const build = io.parse(JSON.stringify(kachi));
   const actions = [];
   browser.window.showSaveFilePicker = async options => {
-    assert.equal(options.suggestedName, io.filename('Taiki Shuttle', 22765));
+    assert.equal(options.suggestedName, 'TaikiShuttle_22765.json');
     return {createWritable: async () => ({
       write: async blob => actions.push(await blob.text()),
       close: async () => actions.push('closed'),

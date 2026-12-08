@@ -73,10 +73,13 @@
     return index >= 0 ? index : null;
   }
 
-  function filename(name, value) {
-    const slug = (name ?? '').normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    return `${slug || 'uma'}_${Number.isFinite(value) ? value : 'rating_unavailable'}.json`;
+  function filename(name, value, {profile = false} = {}) {
+    name = name ?? '';
+    const character = profile
+      ? name.replace(/[<>:"/\\|?*\x00-\x1f\p{White_Space}]/gu, '')
+      : name.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return `${character || 'uma'}_${Number.isFinite(value) ? value : 'rating_unavailable'}.json`;
   }
 
   function parse(text) {
@@ -178,7 +181,7 @@
   }
 
   async function exportFile(build, name, value) {
-    const suggestedName = filename(name, value);
+    const suggestedName = filename(name, value, {profile: true});
     const blob = new Blob([stringify(build)], {type: 'application/json'});
     if (typeof window.showSaveFilePicker === 'function') {
       try {
