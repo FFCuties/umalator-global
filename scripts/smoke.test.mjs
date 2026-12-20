@@ -19,6 +19,63 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
+test('Trick and Treat opens its activation preview and names the required rival state', () => {
+  const inert = () => {};
+  const browser = {
+    console, structuredClone, setTimeout, clearTimeout, addEventListener: inert,
+    window: {addEventListener: inert, structuredClone},
+    navigator: {languages: ['en-US']}, location: {pathname: '/compare/'},
+    localStorage: {getItem: () => null}, Worker: class { addEventListener() {} },
+    document: {
+      addEventListener: inert, removeEventListener: inert,
+      createElement: () => ({relList: {supports: () => true}}),
+      querySelectorAll: () => [], getElementById: () => null,
+      documentElement: {getAttribute: () => null},
+    },
+  };
+  const bundle = read('bundle.js').replace('function gx(e,t){',
+    'globalThis.preview={defaultPolicy:fx,formatter:$s};return;function gx(e,t){');
+  runInNewContext(bundle, browser);
+  const {defaultPolicy, formatter} = browser.preview;
+  assert.ok(defaultPolicy('103002211'));
+  const condition = formatter.parse(formatter.tokenize('temptation_opponent_count_behind>=1'));
+  assert.equal(condition.format().props.children[0].props.children, 'Rushing opponents behind');
+});
+
+test('Trick and Treat requires a manually selected position in the comparison preview', () => {
+  let compare;
+  const messages = [];
+  const worker = {
+    console, postMessage: message => messages.push(message),
+    self: {addEventListener: (type, listener) => { if (type === 'message') compare = listener; }},
+  };
+  const bundle = read('simulator.worker.js').replace('self.addEventListener("message",',
+    'globalThis.track=l;self.addEventListener("message",');
+  runInNewContext(bundle, worker);
+  const base = {
+    ...kachi, outfitId: '103002', starCount: 5, uniqueLv: 5, popularity: 1,
+    skills: new Map(), samplePolicies: new Map(),
+  };
+  const rice = {...base, skills: new Map([['10300221', '103002211']])};
+  const data = {
+    nsamples: 8, course: worker.track.getCourse(10811), uma1: base, uma2: rice,
+    racedef: {groundCondition: 1, weather: 1, season: 1, time: 2, grade: 100, orderRange: null, numUmas: 9},
+    options: {seed: 17, usePosKeep: false, useCompeteTop: false, useIntChecks: false},
+  };
+  function preview() {
+    compare({data: {msg: 'compare', data}});
+    return messages.at(-1).results;
+  }
+  const automatic = preview();
+  assert.ok(automatic.results.every(margin => margin === 0));
+  assert.equal(automatic.runData.maxrun.sk[1].get('103002211'), undefined);
+  rice.samplePolicies = new Map([['103002211', {policy: 'fixed', pos: 950}]]);
+  const fixed = preview();
+  const [[start, end]] = fixed.runData.maxrun.sk[1].get('103002211');
+  assert.ok(start >= 950 && start < 960 && end > start);
+  assert.ok(fixed.results.every(margin => margin !== 0));
+});
+
 test('dropping a build imports it through the active editor callback', async () => {
   const alerts = [];
   const browser = {UmaForkData: {skills}, window: {alert: message => alerts.push(message)}};
