@@ -821,26 +821,16 @@ def add_upcoming_data(read, bundle, worker, skills, meta):
 
 
 def add_rushing_opponent_preview(bundle, worker):
-    """Keep automatic previews inactive when the comparison has no rival field."""
+    """Sample a random distance when the comparison has no rival rush state."""
     condition = 'temptation_opponent_count_behind'
-    condition_filter = (
-        '({filterGte(regions,count,course,horse,params){'
-        'return[regions,()=>count<=0||(count===1&&params.previewRushingOpponentBehind===true)]}})'
-    )
-    bundle = replace_once(bundle, 'is_temptation:ie(', f'{condition}:ie{condition_filter},is_temptation:ie(')
-    worker = replace_once(worker, 'is_temptation:b(', f'{condition}:b{condition_filter},is_temptation:b(')
-    worker = replace_once(worker,
-        'c=n0.bind(null,e,n,this._raceParams,this._course,i,this._parser),p=this._skills.flatMap(({id:C,p:M,lv:T})=>c(C,M,T))',
-        'p=this._skills.flatMap(({id:C,p:M,lv:T})=>n0(e,n,this._samplePolicyOverride[M].get(C) instanceof lt'
-        '?{...this._raceParams,previewRushingOpponentBehind:true}:this._raceParams,'
-        'this._course,i,this._parser,C,M,T))')
+    condition_filter = 'filterGte(regions,count){return[regions,()=>count<=1]}'
+    bundle = replace_once(bundle, 'is_temptation:ie(',
+                          f'{condition}:ie({{samplePolicy:di,{condition_filter}}}),is_temptation:ie(')
+    worker = replace_once(worker, 'is_temptation:b(',
+                          f'{condition}:b({{samplePolicy:Q,{condition_filter}}}),is_temptation:b(')
     bundle = replace_once(bundle, 'this.cond.name),c("span",{class:"conditionOp"}',
         f'this.cond.name==="{condition}"?"Rushing opponents behind":this.cond.name),'
         'c("span",{class:"conditionOp"}')
-    bundle = replace_once(bundle, 'class:"skillDetails"},e.topChildren,',
-        f'class:"skillDetails"}},e.topChildren,t.alternatives.some(alt=>alt.condition.includes("{condition}"))'
-        '&&c("div",{class:"skillConditions"},'
-        '"Automatic preview is unavailable for this condition. Use Fixed to preview the effect at a chosen distance, assuming a rival behind is rushing."),')
     return bundle, worker
 
 

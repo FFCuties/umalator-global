@@ -19,7 +19,7 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
-test('Trick and Treat opens its activation preview and names the required rival state', () => {
+test('Trick and Treat opens with a Random preview and no setup note', () => {
   const inert = () => {};
   const browser = {
     console, structuredClone, setTimeout, clearTimeout, addEventListener: inert,
@@ -33,16 +33,18 @@ test('Trick and Treat opens its activation preview and names the required rival 
       documentElement: {getAttribute: () => null},
     },
   };
-  const bundle = read('bundle.js').replace('function gx(e,t){',
+  const source = read('bundle.js');
+  assert.doesNotMatch(source, /Automatic preview is unavailable for this condition/);
+  const bundle = source.replace('function gx(e,t){',
     'globalThis.preview={defaultPolicy:fx,formatter:$s};return;function gx(e,t){');
   runInNewContext(bundle, browser);
   const {defaultPolicy, formatter} = browser.preview;
-  assert.ok(defaultPolicy('103002211'));
+  assert.equal(defaultPolicy('103002211').policy, 'random');
   const condition = formatter.parse(formatter.tokenize('temptation_opponent_count_behind>=1'));
   assert.equal(condition.format().props.children[0].props.children, 'Rushing opponents behind');
 });
 
-test('Trick and Treat requires a manually selected position in the comparison preview', () => {
+test('Trick and Treat samples activation distances unless a Fixed position is set', () => {
   let compare;
   const messages = [];
   const worker = {
@@ -67,8 +69,17 @@ test('Trick and Treat requires a manually selected position in the comparison pr
     return messages.at(-1).results;
   }
   const automatic = preview();
-  assert.ok(automatic.results.every(margin => margin === 0));
-  assert.equal(automatic.runData.maxrun.sk[1].get('103002211'), undefined);
+  const [[earlier, earlierEnd]] = automatic.runData.maxrun.sk[1].get('103002211');
+  const [[later, laterEnd]] = automatic.runData.minrun.sk[1].get('103002211');
+  const middlePhase = [
+    worker.track.phaseStart(data.course.distance, 1),
+    worker.track.phaseEnd(data.course.distance, 1),
+  ];
+  for (const [position, end] of [[earlier, earlierEnd], [later, laterEnd]]) {
+    assert.ok(position >= middlePhase[0] && position < middlePhase[1] && end > position);
+  }
+  assert.notEqual(earlier, later);
+  assert.ok(automatic.results.every(margin => margin > 0));
   rice.samplePolicies = new Map([['103002211', {policy: 'fixed', pos: 950}]]);
   const fixed = preview();
   const [[start, end]] = fixed.runData.maxrun.sk[1].get('103002211');
