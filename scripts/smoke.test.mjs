@@ -49,6 +49,9 @@ test('Practice Partner imports the requested outfit, trained grades, and learned
   assert.equal(build.learnedSkillLevels['100021'], 4);
   assert.equal(build.veteranRankScore, 25861);
   assert.deepEqual(Array.from(build.skills), ['100021', white]);
+  const exported = JSON.parse(io.stringify(build));
+  assert.deepEqual(exported.aptitudes, ['F', 'S', 'A', 'D', 'S', 'A', 'D', 'F', 'S', 'B']);
+  assert.equal(exported.learnedSkillLevels['100021'], 4);
   assert.throws(() => realm.UmaForkPartner.convert(response, {...options, requestedId: '012345679'}), /different Practice Partner/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, proper_ground_dirt: undefined}, options), /proper_ground_dirt/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, skill_array: [{skill_id: 999999999}]}, options), /Skills unavailable/);

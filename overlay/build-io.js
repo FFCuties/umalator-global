@@ -128,6 +128,7 @@
 
   function stringify(build) {
     const {aptitudes, ...exportedBuild} = build;
+    if (Object.hasOwn(build, 'learnedSkillLevels')) exportedBuild.aptitudes = aptitudes;
     const forcedSkillPositions = Object.fromEntries(Object.entries(build.samplePolicies ?? {})
       .filter(([, sample]) => sample.policy === 'fixed')
       .map(([id, sample]) => [id, sample.pos]));
