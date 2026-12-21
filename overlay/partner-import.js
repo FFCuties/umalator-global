@@ -8,14 +8,22 @@
     'proper_running_style_oikomi', 'proper_ground_turf', 'proper_ground_dirt',
   ];
   const styles = ['Nige', 'Senkou', 'Sasi', 'Oikomi'];
-  const partnerId = /^\d{9}$/;
 
-  function convert(source, {roster, course, requestedId} = {}) {
-    const wrapped = source && Object.hasOwn(source, 'gameJson');
-    if (requestedId && (!wrapped || source.source !== 'Partner' || source.id !== Number(requestedId))) {
-      throw new Error('The lookup returned a different Practice Partner.');
+  function veteranRecord(source) {
+    return source?.gameJson ?? source?.practice_partner_info ?? source;
+  }
+
+  function readExport(text) {
+    const source = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const records = Array.isArray(source) ? source.map(veteranRecord) : [veteranRecord(source)];
+    if (!records.length || records.some(record => !record || !Number.isInteger(record.card_id))) {
+      throw new Error('Choose a Digitan veteran JSON or Stables export.');
     }
-    const record = wrapped ? source.gameJson : source;
+    return records;
+  }
+
+  function convert(source, {roster, course} = {}) {
+    const record = veteranRecord(source);
     if (!record || !Number.isInteger(record.card_id) || !Array.isArray(record.skill_array)) {
       throw new Error('Choose a Digitan veteran JSON with an outfit and learned skills.');
     }
@@ -63,83 +71,92 @@
     return globalThis.UmaFork.parse(JSON.stringify(build));
   }
 
-  async function lookup(id, options, signal) {
-    if (!partnerId.test(id)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
-    let response;
-    try {
-      response = await fetch(`http://127.0.0.1:4694/api/partners/${id}`, {signal});
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      throw new Error('Could not reach the local lookup helper. Start it and allow local network access if your browser asks.');
-    }
-    const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(data?.error ?? `The lookup failed with HTTP ${response.status}.`);
-    return convert(data, {...options, requestedId: id});
-  }
-
   function open(apply, options) {
     const dialog = document.createElement('dialog');
     dialog.className = 'fork-partner-dialog';
     dialog.setAttribute('aria-label', 'Import Practice Partner');
     dialog.innerHTML = `
-      <form>
-        <h2>Import Practice Partner</h2>
-        <label>Practice Partner ID <input name="partnerId" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" required autofocus></label>
-        <button type="submit">Look up</button>
-        <p><a href="partner-lookup.py" download>Download lookup helper</a> and run <code>py partner-lookup.py</code>.</p>
+      <h2>Import Practice Partner</h2>
+      <p><a href="https://www.digitan.fans/partner-lookup" target="_blank" rel="noopener">Look up the ID on Digitan</a>.
+        Choose <strong>Add to stable</strong>, then <strong>Stables → Export</strong>.</p>
+      <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
+      <form data-paste>
+        <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
+        <button type="submit">Import pasted JSON</button>
       </form>
-      <details>
-        <summary>Import saved veteran JSON</summary>
-        <input type="file" accept=".json,application/json" aria-label="Veteran JSON">
-      </details>
+      <form data-select hidden>
+        <label>Veteran to import <select name="veteran" required></select></label>
+        <button type="submit">Import selected veteran</button>
+      </form>
       <p data-status role="status" aria-live="polite"></p>
       <form method="dialog"><button>Close</button></form>`;
-    const form = dialog.querySelector('form');
-    const idField = form.elements.partnerId;
-    const lookupButton = form.querySelector('button');
+    const paste = dialog.querySelector('[data-paste]');
+    const selectForm = dialog.querySelector('[data-select]');
+    const select = selectForm.elements.veteran;
     const status = dialog.querySelector('[data-status]');
     const fileInput = dialog.querySelector('input[type=file]');
-    const request = new AbortController();
+    let candidates = [];
 
-    function complete(build) {
-      if (request.signal.aborted) return;
-      apply(build);
+    function complete(record) {
+      if (!dialog.open) return;
+      apply(convert(record, options));
       dialog.close();
     }
 
-    form.addEventListener('submit', async event => {
+    function showExport(text) {
+      if (text.length > 1024 * 1024) throw new Error('Choose a JSON export under 1 MB.');
+      selectForm.hidden = true;
+      status.textContent = '';
+      candidates = readExport(text);
+      if (candidates.length === 1) return complete(candidates[0]);
+
+      select.replaceChildren(new Option('Choose a veteran', ''));
+      for (const [index, record] of candidates.entries()) {
+        const outfitId = String(record.card_id);
+        const character = options.roster?.[outfitId.slice(0, 4)];
+        const label = character?.name?.[1] ?? `Outfit ${outfitId}`;
+        const rating = Number.isInteger(record.rank_score) ? ` · ${record.rank_score} rating` : '';
+        const stats = ['speed', 'stamina', 'power', 'guts', 'wiz'].map(field => record[field] ?? '—').join('/');
+        select.append(new Option(`${label} · ${outfitId}${rating} · ${stats}`, String(index)));
+      }
+      selectForm.hidden = false;
+      select.focus();
+    }
+
+    paste.addEventListener('submit', event => {
       event.preventDefault();
-      lookupButton.disabled = idField.disabled = fileInput.disabled = true;
-      status.textContent = 'Looking up Practice Partner…';
       try {
-        complete(await lookup(idField.value, options, request.signal));
+        showExport(paste.elements.veteranJson.value);
       } catch (error) {
-        if (!request.signal.aborted) status.textContent = error.message;
-      } finally {
-        lookupButton.disabled = idField.disabled = fileInput.disabled = false;
+        status.textContent = error.message;
+      }
+    });
+    selectForm.addEventListener('submit', event => {
+      event.preventDefault();
+      try {
+        if (select.value === '') throw new Error('Choose the veteran you want to import.');
+        complete(candidates[Number(select.value)]);
+      } catch (error) {
+        status.textContent = error.message;
       }
     });
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files[0];
       if (!file) return;
-      lookupButton.disabled = fileInput.disabled = true;
       try {
         if (file.size > 1024 * 1024) throw new Error('Choose a JSON file under 1 MB.');
-        complete(convert(JSON.parse((await file.text()).replace(/^\uFEFF/, '')), options));
+        const text = await file.text();
+        if (dialog.open) showExport(text);
       } catch (error) {
         status.textContent = error.message;
       } finally {
         fileInput.value = '';
-        lookupButton.disabled = fileInput.disabled = false;
       }
     });
-    dialog.addEventListener('close', () => {
-      request.abort();
-      dialog.remove();
-    }, {once: true});
+    dialog.addEventListener('close', () => dialog.remove(), {once: true});
     document.body.append(dialog);
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, lookup, convert});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert});
 })();

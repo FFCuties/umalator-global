@@ -871,7 +871,8 @@ def prepare(read, sha, dest, files):
            '\n.fork-sp{margin-inline-start:.65em;white-space:nowrap;font-weight:600}\n' + SUMMARY_CSS + DARK_MODE_CSS +
            '\n.fork-partner-dialog{box-sizing:border-box;width:min(28rem,calc(100% - 2rem));border:1px solid #777;border-radius:.75rem;padding:1rem 1.25rem}'
            '\n.fork-partner-dialog::backdrop{background:#0007}.fork-partner-dialog h2{margin:0 0 .75rem}'
-           '\n.fork-partner-dialog label{display:block;margin-bottom:.5rem}.fork-partner-dialog input{max-width:100%}'
+           '\n.fork-partner-dialog label{display:block;margin-bottom:.5rem}.fork-partner-dialog :is(input,textarea,select){max-width:100%}'
+           '\n.fork-partner-dialog textarea{box-sizing:border-box;display:block;width:100%;margin-top:.25rem}'
            '\nhtml[data-fork-theme="dark"] .fork-partner-dialog{color-scheme:dark;background:var(--fork-panel);color:var(--fork-text)}\n').encode('utf-8')
     (dest / 'bundle.css').write_bytes(css)
     css_version = sha256(css).hexdigest()[:12]
@@ -882,7 +883,6 @@ def prepare(read, sha, dest, files):
     io_version = sha256((dest / 'build-io.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/partner-import.js', dest / 'partner-import.js')
     partner_version = sha256((dest / 'partner-import.js').read_bytes()).hexdigest()[:12]
-    shutil.copyfile(files / 'scripts/partner-lookup.py', dest / 'partner-lookup.py')
     shutil.copyfile(files / 'overlay/build-card.js', dest / 'build-card.js')
     card_version = sha256((dest / 'build-card.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/ocr-reading.js', dest / 'ocr-reading.js')
@@ -913,7 +913,7 @@ def prepare(read, sha, dest, files):
             '<li><a href="../ocr-reading.js">OCR skill level and grade recognition</a></li>'
             '<li><a href="umalator/app.tsx">Modified app entry</a></li>'
             '<li><a href="../build-io.js">JSON compatibility and SP tracker</a></li>'
-            '<li><a href="../partner-import.js">Practice Partner importer</a> and <a href="../partner-lookup.py">local lookup helper</a></li>'
+            '<li><a href="../partner-import.js">Practice Partner importer</a></li>'
             '<li><a href="../build-card.js">Planned character PNG exporter</a></li>'
             '<li><a href="prepare.py">Build script</a></li></ul>')
     (dest / 'source-changes/index.html').write_text(note, encoding='utf-8')

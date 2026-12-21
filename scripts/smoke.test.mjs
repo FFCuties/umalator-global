@@ -20,7 +20,7 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
-test('Practice Partner imports the requested outfit, trained grades, and learned skill levels', async () => {
+test('Digitan veteran and Stables exports preserve trained grades and learned skill levels', () => {
   const outfitId = '100201';
   const options = {roster: {'1002': {outfits: {[outfitId]: {rarity: 3, strategy: 1}}}},
     course: {distanceType: 2, surface: 2}};
@@ -34,11 +34,12 @@ test('Practice Partner imports the requested outfit, trained grades, and learned
     skill_array: [{skill_id: 100021, level: 4}, {skill_id: Number(white)}],
   };
   const response = {source: 'Partner', id: 12345678, gameJson: veteran};
-  realm.fetch = async url => {
-    assert.equal(url, 'http://127.0.0.1:4694/api/partners/012345678');
-    return {ok: true, json: async () => response};
-  };
-  const build = await realm.UmaForkPartner.lookup('012345678', options, new AbortController().signal);
+  const exportedStable = realm.UmaForkPartner.readExport(JSON.stringify([veteran, {...veteran, rank_score: 25000}]));
+  assert.equal(exportedStable.length, 2);
+  assert.equal(exportedStable[1].rank_score, 25000);
+  const [single] = realm.UmaForkPartner.readExport(JSON.stringify(response));
+  assert.equal(single.card_id, 100201);
+  const build = realm.UmaForkPartner.convert(exportedStable[0], options);
   assert.equal(build.outfitId, outfitId);
   assert.equal(build.starCount, 4);
   assert.equal(build.wisdom, 1302);
@@ -52,7 +53,7 @@ test('Practice Partner imports the requested outfit, trained grades, and learned
   const exported = JSON.parse(io.stringify(build));
   assert.deepEqual(exported.aptitudes, ['F', 'S', 'A', 'D', 'S', 'A', 'D', 'F', 'S', 'B']);
   assert.equal(exported.learnedSkillLevels['100021'], 4);
-  assert.throws(() => realm.UmaForkPartner.convert(response, {...options, requestedId: '012345679'}), /different Practice Partner/);
+  assert.throws(() => realm.UmaForkPartner.readExport('[]'), /Digitan veteran JSON or Stables export/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, proper_ground_dirt: undefined}, options), /proper_ground_dirt/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, skill_array: [{skill_id: 999999999}]}, options), /Skills unavailable/);
   assert.match(read('bundle.js'), /Import Partner ID/);
