@@ -240,6 +240,8 @@ def integrate_bundle(bundle):
     bundle = replace_once(bundle, io[0], clipboard)
     item = match_once(bundle, rf'(\w+)\("li",null,\1\("button",\{{onClick:{paste}\}},"Paste from clipboard"\)\)')
     h = item[1]
+    header = match_once(bundle, r'(\w+)\("div",\{class:"horseSkillHeader"\},(\w+)\.skillHeader\|\|\1\(\w+,\{id:"skillheader"\}\)\)')
+    roster = match_once(bundle, r'Object\.keys\((\w+)\)\.flatMap\((\w+)=>Object\.keys\(\1\[\2\]\.outfits\)\)')[1]
     save_load = match_once(bundle, rf'{h}\("div",\{{class:"pillBtn splitBtn btnType1"\}}(?=,{h}\("button",\{{onClick:[^{{}}]+\}},"Save & load"\))')
     bundle = replace_once(bundle, save_load[0], save_load[0][:-1] +
                           f',onDragOver:{POINTER}.dragBuildOver,onDragLeave:{POINTER}.dragBuildLeave,'
@@ -247,10 +249,11 @@ def integrate_bundle(bundle):
     menu = (
         item[0] + f',{h}("li",null,{h}("button",{{onClick:()=>{POINTER}.importFile'
         f'(value=>{update}({deserialize}(value)))}},"Import JSON")),'
+        f'{h}("li",null,{h}("button",{{onClick:()=>globalThis.UmaForkPartner.open('
+        f'value=>{update}({deserialize}(value)),{{roster:{roster},course:{header[2]}.course}})}},"Import Partner ID")),'
         f'{h}("li",null,{h}("button",{{onClick:()=>{POINTER}.exportFile({serialize}({current}()))}},"Export JSON"))'
     )
     bundle = replace_once(bundle, item[0], menu)
-    header = match_once(bundle, r'(\w+)\("div",\{class:"horseSkillHeader"\},\w+\.skillHeader\|\|\1\(\w+,\{id:"skillheader"\}\)\)')
     h = header[1]
     label = (
         f',{h}("output",{{class:"fork-sp",title:"Total base skill points including prerequisites"}},'
@@ -500,6 +503,7 @@ def readable_changes(read, destination, sha, preset_labels):
     menu = '<li><button onClick={clipbdPaste}>Paste from clipboard</button></li>'
     horse = replace_once(horse, menu, menu + f'''
                                         <li><button onClick={{() => {POINTER}.importFile(value => setUma(deserializeUma(value)))}}>Import JSON</button></li>
+                                        <li><button onClick={{() => globalThis.UmaForkPartner.open(value => setUma(deserializeUma(value)), {{roster: umas, course: props.course}})}}>Import Partner ID</button></li>
                                         <li><button onClick={{() => {POINTER}.exportFile(serializeUma(uma_GetCurrent()))}}>Export JSON</button></li>''')
     title = '{props.skillHeader || <Text id="skillheader" />}'
     horse = replace_once(horse, title, title + f'''
@@ -864,7 +868,11 @@ def prepare(read, sha, dest, files):
     bundle_version = sha256(bundle.encode('utf-8')).hexdigest()[:12]
     (dest / 'simulator.worker.js').write_text(worker, encoding='utf-8')
     css = (localize(read(base + 'bundle.css').decode()) +
-           '\n.fork-sp{margin-inline-start:.65em;white-space:nowrap;font-weight:600}\n' + SUMMARY_CSS + DARK_MODE_CSS).encode('utf-8')
+           '\n.fork-sp{margin-inline-start:.65em;white-space:nowrap;font-weight:600}\n' + SUMMARY_CSS + DARK_MODE_CSS +
+           '\n.fork-partner-dialog{box-sizing:border-box;width:min(28rem,calc(100% - 2rem));border:1px solid #777;border-radius:.75rem;padding:1rem 1.25rem}'
+           '\n.fork-partner-dialog::backdrop{background:#0007}.fork-partner-dialog h2{margin:0 0 .75rem}'
+           '\n.fork-partner-dialog label{display:block;margin-bottom:.5rem}.fork-partner-dialog input{max-width:100%}'
+           '\nhtml[data-fork-theme="dark"] .fork-partner-dialog{color-scheme:dark;background:var(--fork-panel);color:var(--fork-text)}\n').encode('utf-8')
     (dest / 'bundle.css').write_bytes(css)
     css_version = sha256(css).hexdigest()[:12]
     catalog_js = 'globalThis.UmaForkData=' + json.dumps(catalog) + ';'
@@ -872,6 +880,9 @@ def prepare(read, sha, dest, files):
     catalog_version = sha256(catalog_js.encode('utf-8')).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/build-io.js', dest / 'build-io.js')
     io_version = sha256((dest / 'build-io.js').read_bytes()).hexdigest()[:12]
+    shutil.copyfile(files / 'overlay/partner-import.js', dest / 'partner-import.js')
+    partner_version = sha256((dest / 'partner-import.js').read_bytes()).hexdigest()[:12]
+    shutil.copyfile(files / 'scripts/partner-lookup.py', dest / 'partner-lookup.py')
     shutil.copyfile(files / 'overlay/build-card.js', dest / 'build-card.js')
     card_version = sha256((dest / 'build-card.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/ocr-reading.js', dest / 'ocr-reading.js')
@@ -884,6 +895,7 @@ def prepare(read, sha, dest, files):
         html = replace_once(html, '<script src="bundle.js"></script>',
                             f'<script src="skill-catalog.js?v={catalog_version}"></script>\n'
                             f'\t\t<script src="build-io.js?v={io_version}"></script>\n'
+                            f'\t\t<script src="partner-import.js?v={partner_version}"></script>\n'
                             f'\t\t<script src="build-card.js?v={card_version}"></script>\n'
                             f'\t\t<script src="ocr-reading.js?v={ocr_version}"></script>\n'
                             f'\t\t<script src="bundle.js?v={bundle_version}"></script>')
@@ -901,6 +913,7 @@ def prepare(read, sha, dest, files):
             '<li><a href="../ocr-reading.js">OCR skill level and grade recognition</a></li>'
             '<li><a href="umalator/app.tsx">Modified app entry</a></li>'
             '<li><a href="../build-io.js">JSON compatibility and SP tracker</a></li>'
+            '<li><a href="../partner-import.js">Practice Partner importer</a> and <a href="../partner-lookup.py">local lookup helper</a></li>'
             '<li><a href="../build-card.js">Planned character PNG exporter</a></li>'
             '<li><a href="prepare.py">Build script</a></li></ul>')
     (dest / 'source-changes/index.html').write_text(note, encoding='utf-8')

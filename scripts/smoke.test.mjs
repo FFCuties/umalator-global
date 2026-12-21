@@ -8,6 +8,7 @@ const realm = {};
 runInNewContext(read('skill-catalog.js'), realm);
 runInNewContext(read('build-io.js'), realm);
 runInNewContext(read('build-card.js'), realm);
+runInNewContext(read('partner-import.js'), realm);
 const {UmaFork: io, UmaForkData: {skills, upcomingSkills, upcomingUmas}} = realm;
 const white = Object.keys(skills).find(id => skills[id].baseCost > 0 &&
   skills[id].rarity === 1 && !skills[id].iconId.endsWith('4') && skills[String(+id + 1)]?.groupId === skills[id].groupId &&
@@ -18,6 +19,42 @@ const kachi = {
   strategy: 'Senkou', distanceAptitude: 'S', surfaceAptitude: 'A', strategyAptitude: 'A',
   mood: 2, skills: [], forcedSkillPositions: {},
 };
+
+test('Practice Partner imports the requested outfit, trained grades, and learned skill levels', async () => {
+  const outfitId = '100201';
+  const options = {roster: {'1002': {outfits: {[outfitId]: {rarity: 3, strategy: 1}}}},
+    course: {distanceType: 2, surface: 2}};
+  const veteran = {
+    card_id: 100201, rarity: 4, rank_score: 25861, running_style: 1,
+    speed: 1523, stamina: 710, power: 1190, guts: 784, wiz: 1302,
+    proper_distance_short: 2, proper_distance_mile: 8, proper_distance_middle: 7, proper_distance_long: 4,
+    proper_running_style_nige: 8, proper_running_style_senko: 7,
+    proper_running_style_sashi: 4, proper_running_style_oikomi: 2,
+    proper_ground_turf: 8, proper_ground_dirt: 6,
+    skill_array: [{skill_id: 100021, level: 4}, {skill_id: Number(white)}],
+  };
+  const response = {source: 'Partner', id: 12345678, gameJson: veteran};
+  realm.fetch = async url => {
+    assert.equal(url, 'http://127.0.0.1:4694/api/partners/012345678');
+    return {ok: true, json: async () => response};
+  };
+  const build = await realm.UmaForkPartner.lookup('012345678', options, new AbortController().signal);
+  assert.equal(build.outfitId, outfitId);
+  assert.equal(build.starCount, 4);
+  assert.equal(build.wisdom, 1302);
+  assert.equal(build.distanceAptitude, 'S');
+  assert.equal(build.surfaceAptitude, 'B');
+  assert.equal(build.strategyAptitude, 'S');
+  assert.equal(build.uniqueLv, 4);
+  assert.equal(build.learnedSkillLevels['100021'], 4);
+  assert.equal(build.veteranRankScore, 25861);
+  assert.deepEqual(Array.from(build.skills), ['100021', white]);
+  assert.throws(() => realm.UmaForkPartner.convert(response, {...options, requestedId: '012345679'}), /different Practice Partner/);
+  assert.throws(() => realm.UmaForkPartner.convert({...veteran, proper_ground_dirt: undefined}, options), /proper_ground_dirt/);
+  assert.throws(() => realm.UmaForkPartner.convert({...veteran, skill_array: [{skill_id: 999999999}]}, options), /Skills unavailable/);
+  assert.match(read('bundle.js'), /Import Partner ID/);
+  assert.match(read('compare/index.html'), /partner-import\.js\?v=/);
+});
 
 test('Trick and Treat opens with a Random preview and no setup note', () => {
   const inert = () => {};
