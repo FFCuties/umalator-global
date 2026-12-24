@@ -218,13 +218,16 @@
         ${aptitudeRow('surface','Surface')}
         ${aptitudeRow('distance','Distance')}
         ${aptitudeRow('style','Style')}
-        <button type="submit" class="stdBtn btnType1">Import Build</button>
+        <div class="fork-aptitude-actions">
+          <button type="submit" class="stdBtn btnType1">Import Build</button>
+          <button type="button" class="stdBtn btnType2" data-aptitude-close>Close</button>
+        </div>
       </form>
-      <p data-status role="status" aria-live="polite"></p>
-      <form method="dialog" data-aptitude-close hidden><button class="stdBtn btnType2">Close</button></form>`;
+      <p data-status role="status" aria-live="polite"></p>`;
     const paste = dialog.querySelector('[data-paste]');
     const searchStage = dialog.querySelector('[data-search-stage]');
     const aptitudeForm = dialog.querySelector('[data-aptitude-form]');
+    aptitudeForm.querySelector('[data-aptitude-close]').addEventListener('click', () => dialog.close());
     let pendingBuild = null;
     const aptitudeRows = [...aptitudeForm.querySelectorAll('[data-aptitude-kind]')];
     function closeAptitudeMenus(except) {
@@ -356,7 +359,6 @@
       searchStage.hidden = true;
       aptitudeForm.hidden = false;
       dialog.classList.add('fork-aptitude-dialog');
-      dialog.querySelector('[data-aptitude-close]').hidden = false;
       dialog.querySelector('h2').textContent = 'Select Aptitudes';
       dialog.setAttribute('aria-label','Select Aptitudes');
       status.textContent = '';
