@@ -25,14 +25,31 @@
   async function lookupPracticeId(code, signal) {
     code = String(code).trim();
     if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    const local = typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694';
+    const options = {signal, credentials: 'omit', cache: 'no-store', redirect: 'error'};
+    let endpoint = local ? '' : null;
+    // Probe only status, not the live game endpoint. Never retry a submitted
+    // lookup on another port: the first request could have succeeded already.
+    if (!local) {
+      for (const base of ['http://127.0.0.1:1616', 'http://127.0.0.1:4694']) {
+        try {
+          const check = await fetch(base + '/api/ffcuties/status', options);
+          if (!check.ok) continue;
+          const health = await check.json();
+          if (health.provider === 'PartnerLookup' && health.api_version === 2) { endpoint = base; break; }
+        } catch (error) { if (error.name === 'AbortError') throw error; }
+      }
+    }
+    if (endpoint === null) throw new Error('The local API is unavailable. Start the updated PartnerLookup/FFCuties launcher once, or use the local FFCuties version if this browser blocks local-network access.');
     let response;
     try {
-      response = await fetch(`http://127.0.0.1:4694/api/partners/${code}`, {
-        signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      response = await fetch(endpoint + '/api/ffcuties/lookup', {
+        ...options, method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({partner_id: code}),
       });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
-      throw new Error('Cannot reach the local PartnerLookup bridge. Start it and allow local-network access if your browser asks.');
+      throw new Error('The PartnerLookup lookup connection failed. Check that the local API is running, or use the local FFCuties version.');
     }
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `PartnerLookup lookup failed (HTTP ${response.status}).`);
@@ -45,42 +62,7 @@
   const channelPrefix = 'ffcuties-PartnerLookup-';
   const noncePattern = /^[a-f0-9]{32}$/;
 
-  // Use a top-level local tab instead of a cross-origin HTTP request. PartnerLookup
-  // intentionally isolates window.opener, so the return page uses a temporary
-  // same-origin BroadcastChannel, not a change to PartnerLookup's security policy.
-  function openPartnerLookupLookup(code, signal) {
-    code = String(code).trim();
-    if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
-    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
-    const channel = new BroadcastChannel(channelPrefix + nonce);
-    const url = `http://127.0.0.1:1616/partner-manager#ffcuties=${nonce}&id=${code}`;
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const finish = (error, record) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timeout);
-        signal?.removeEventListener('abort', abort);
-        channel.close();
-        if (error) reject(error); else resolve(record);
-      };
-      const abort = () => finish(new DOMException('Lookup cancelled', 'AbortError'));
-      const timeout = setTimeout(() => finish(new Error('The local lookup did not return. Check the PartnerLookup tab or try again.')), 120000);
-      channel.onmessage = event => {
-        const message = event.data;
-        if (message?.nonce !== nonce || message.id !== code || !message.record || !Number.isInteger(message.record.card_id)) return;
-        channel.postMessage({nonce, received: true});
-        finish(null, message.record);
-      };
-      signal?.addEventListener('abort', abort, {once: true});
-      if (signal?.aborted) return abort();
-      // Invoked synchronously from the Search button's submit gesture.
-      try {
-        if (!window.open(url, '_blank')) finish(new Error('Allow pop-ups for FFCuties, then try Search Practice ID again.'));
-      } catch (error) { finish(error); }
-    });
-  }
-
+  // Only for completing a search begun before this update was deployed.
   function returnPartnerLookupLookup() {
     if (typeof location === 'undefined' || !location.hash.startsWith('#PartnerLookup-return=')) return;
     const encoded = location.hash.slice('#PartnerLookup-return='.length);
@@ -173,7 +155,8 @@
         <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
         <button type="submit">Search Practice ID</button>
       </form>
-      <p>Search opens the local PartnerLookup lookup in a temporary tab and returns the build here. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
+      <p>Imports directly from your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
+      ${typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694' ? '' : '<p><a href="http://127.0.0.1:4694/umalator-global/compare/">Use local FFCuties</a> if this browser blocks the local API.</p>'}
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
         <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
@@ -226,9 +209,9 @@
       if (pendingLookup) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
-      status.textContent = 'Waiting for the local PartnerLookup lookup tab. Confirm Retrieve there if asked.';
+      status.textContent = 'Retrieving the veteran build from PartnerLookup…';
       try {
-        const record = await openPartnerLookupLookup(lookupForm.elements.partnerId.value, pendingLookup.signal);
+        const record = await lookupPracticeId(lookupForm.elements.partnerId.value, pendingLookup.signal);
         if (dialog.open) complete(record);
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
@@ -275,6 +258,6 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId, openPartnerLookupLookup});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId});
   returnPartnerLookupLookup();
 })();
