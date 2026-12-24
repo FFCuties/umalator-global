@@ -197,6 +197,7 @@
     const surfaceIndex = course?.surface === 2 ? 9 : 8;
     const build = {
       outfitId, starCount, skills, aptitudes, strategy, learnedSkillLevels,
+      partnerAptitudeSource: outfitId, partnerAptitudeSelection: {surface:null, distance:null},
       speed: record.speed, stamina: record.stamina, power: record.power, guts: record.guts, wisdom: record.wiz,
       distanceAptitude: aptitudes[distanceIndex], surfaceAptitude: aptitudes[surfaceIndex],
       strategyAptitude: aptitudes[4 + strategyIndex],
@@ -220,6 +221,7 @@
       <p data-cloud-info hidden></p>
       <div data-local-note><p>Imports directly from your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
       ${typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694' ? '' : '<p><a href="http://127.0.0.1:4694/umalator-global/compare/">Use local FFCuties</a> if this browser blocks the local API.</p>'}</div>
+      <div data-veteran-options>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
         <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
@@ -229,6 +231,7 @@
         <label>Veteran to import <select name="veteran" required></select></label>
         <button type="submit">Import selected veteran</button>
       </form>
+      </div>
       <p data-status role="status" aria-live="polite"></p>
       <form method="dialog"><button>Close</button></form>`;
     const paste = dialog.querySelector('[data-paste]');
@@ -238,6 +241,11 @@
     const select = selectForm.elements.veteran;
     const status = dialog.querySelector('[data-status]');
     const fileInput = dialog.querySelector('input[type=file]');
+    // Keep public ID search focused; normal Import JSON is in Save & load.
+    // Local installations still support importing raw veteran exports.
+    if (typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io') {
+      dialog.querySelector('[data-veteran-options]').hidden = true;
+    }
     let candidates = [];
     let pendingLookup = null;
     let cloudConfig = null, turnstileToken = '', verification = null, widgetId = null, configReady = false;
