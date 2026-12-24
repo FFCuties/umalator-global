@@ -23,6 +23,13 @@
     return records;
   }
 
+  function requestedVeteran(result, code) {
+    if (result?.source !== 'Partner' || result.id !== Number(code) || !result.gameJson) {
+      throw new Error('The lookup did not return the requested Practice Partner.');
+    }
+    return result.gameJson;
+  }
+
   async function lookupPracticeId(code, signal) {
     code = String(code).trim();
     if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
@@ -42,10 +49,7 @@
     }
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.error || `Local lookup failed (HTTP ${response.status}).`);
-    if (result?.source !== 'Partner' || result.id !== Number(code) || !result.gameJson) {
-      throw new Error('The local manager did not return the requested Practice Partner.');
-    }
-    return result.gameJson;
+    return requestedVeteran(result, code);
   }
 
   async function loadCloudConfig() {
@@ -55,11 +59,10 @@
       const response = await fetch(new URL('partner-cloud-config.json', document.baseURI), {cache:'no-store', credentials:'omit'});
       if (!response.ok) return null;
       const config = await response.json();
-      if (config.enabled !== true) return null;
+      if (config.enabled !== true || config.provider !== 'digitan') return null;
       const url = new URL(config.apiOrigin);
       if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Invalid public API URL.');
-      if (!['demo','live'].includes(config.mode) || (config.mode === 'live' && !config.turnstileSiteKey)) throw new Error('Incomplete public lookup configuration.');
-      return {...config, apiOrigin:url.origin};
+      return url.origin;
     } catch (error) {
       // Missing configuration is allowed; a deliberately enabled invalid
       // configuration must not be used to send requests to an unknown host.
@@ -67,40 +70,21 @@
     }
   }
 
-  async function lookupCloudPracticeId(code, config, turnstileToken, signal) {
+  async function lookupDigitanPracticeId(code, apiOrigin, signal) {
     code = String(code).trim();
     if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
-    if (config.mode === 'demo' && code !== '000000001') {
-      throw new Error('The hosted API is in demo mode. Use demo ID 000000001.');
-    }
-    const headers = {'Content-Type': 'application/json'};
-    if (turnstileToken) headers['X-Turnstile-Token'] = turnstileToken;
     let response;
     try {
-      response = await fetch(config.apiOrigin + '/v2/compare/partner', {
-        method: 'POST', headers, body: JSON.stringify({partner_id: code}),
-        signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      response = await fetch(`${apiOrigin}/v1/partners/${code}`, {
+        signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
       throw new Error('Could not connect to the Practice Partner search. Try again.');
     }
-    const build = await response.json().catch(() => null);
-    if (!response.ok || !build) throw new Error(build?.error || 'Practice Partner search failed.');
-    return build;
-  }
-
-  async function loadTurnstile() {
-    if(globalThis.turnstile)return globalThis.turnstile;
-    await new Promise((resolve,reject)=>{
-      const script=document.createElement('script');
-      const timer=setTimeout(()=>reject(new Error('Human verification did not load.')),12000);
-      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async=true;script.onload=()=>{clearTimeout(timer);resolve();};script.onerror=()=>{clearTimeout(timer);reject(new Error('Human verification failed to load.'));};
-      document.head.append(script);
-    });
-    if(!globalThis.turnstile)throw new Error('Human verification unavailable.');
-    return globalThis.turnstile;
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || 'Practice Partner search failed.');
+    return requestedVeteran(result, code);
   }
 
   function convert(source, options) {
@@ -211,14 +195,12 @@
         <label>9-digit Practice Partner ID
           <input class="fork-partner-id-input" name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required autofocus>
         </label>
-        <div data-cloud-challenge></div>
         <div class="fork-partner-actions">
           <span data-lookup-progress role="status"></span>
           <button type="button" class="stdBtn btnType2" data-close-search>Close</button>
           <button type="submit" class="stdBtn btnType1">Search Practice ID</button>
         </div>
       </form>
-      <p data-cloud-info hidden></p>
       <p data-local-note hidden>Sign in to your local Practice Partner manager first.</p>
       <div data-veteran-options>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
@@ -324,46 +306,17 @@
     }
     let candidates = [];
     let pendingLookup = null;
-    let cloudConfig = null, turnstileToken = '', verification = null, widgetId = null, configReady = false;
-    function updateLookupButton() { lookupButton.disabled = !configReady || Boolean(pendingLookup) || (cloudConfig?.mode==='live' && !turnstileToken); }
+    let apiOrigin = null;
+    function updateLookupButton() { lookupButton.disabled = !(localPage || apiOrigin) || Boolean(pendingLookup); }
     updateLookupButton();
-    loadCloudConfig().then(async config=>{
-      if(!dialog.open||pendingBuild)return;
-      cloudConfig=config;
-      if (!localPage && !config) {
+    if (publicPage) loadCloudConfig().then(origin => {
+      if (!dialog.open || pendingBuild) return;
+      apiOrigin = origin;
+      if (!apiOrigin) {
         status.textContent = 'Practice Partner search is temporarily unavailable.';
-        return;
       }
-      if(config) {
-        const info=dialog.querySelector('[data-cloud-info]');info.hidden=config.mode!=='demo';
-        if(config.mode==='demo')info.textContent='Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.';
-        if(config.mode==='live') {
-          verification=await loadTurnstile();
-          if(!dialog.open||pendingBuild)return;
-          const verificationError = 'Verification failed. Close and reopen the search to try again.';
-          widgetId = verification.render(dialog.querySelector('[data-cloud-challenge]'), {
-            sitekey: config.turnstileSiteKey,
-            action: 'practice_partner_lookup',
-            appearance: 'interaction-only',
-            callback: token => {
-              turnstileToken = token;
-              if (status.textContent === verificationError) status.textContent = '';
-              updateLookupButton();
-            },
-            'expired-callback': () => {
-              turnstileToken = '';
-              updateLookupButton();
-            },
-            'error-callback': () => {
-              turnstileToken = '';
-              if (!pendingLookup && dialog.open) status.textContent = verificationError;
-              updateLookupButton();
-            },
-          });
-        }
-      }
-      configReady=true;updateLookupButton();
-    }).catch(error=>{if(dialog.open)status.textContent=error.message;});
+      updateLookupButton();
+    });
 
     function complete(record) {
       if (!dialog.open) return;
@@ -400,10 +353,6 @@
         setAptitudeChoice(row,io.aptitudeCategory(build,options.course,kind),build);
       }
       pendingBuild = build;
-      if (verification && widgetId !== null) verification.remove(widgetId);
-      widgetId = null;
-      verification = null;
-      turnstileToken = '';
       searchStage.hidden = true;
       aptitudeForm.hidden = false;
       dialog.classList.add('fork-aptitude-dialog');
@@ -450,26 +399,22 @@
 
     lookupForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (pendingLookup || !configReady || (cloudConfig?.mode==='live'&&!turnstileToken)) return;
+      if (lookupButton.disabled) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
       status.textContent = '';
       lookupProgress.textContent = 'Searching…';
       try {
         const code = lookupForm.elements.partnerId.value;
-        if (cloudConfig) {
-          const details = await lookupCloudPracticeId(code, cloudConfig, turnstileToken, pendingLookup.signal);
-          if (dialog.open) showBuild(buildFromDetails(details, options));
-        } else {
-          const record = await lookupPracticeId(code, pendingLookup.signal);
-          if (dialog.open) complete(record);
-        }
+        const record = localPage
+          ? await lookupPracticeId(code, pendingLookup.signal)
+          : await lookupDigitanPracticeId(code, apiOrigin, pendingLookup.signal);
+        complete(record);
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
       } finally {
         lookupProgress.textContent = '';
         pendingLookup = null;
-        if(verification&&widgetId!==null&&dialog.open){turnstileToken='';verification.reset(widgetId);}
         updateLookupButton();
       }
     });
@@ -505,12 +450,11 @@
     });
     dialog.addEventListener('close', () => {
       pendingLookup?.abort();
-      if(verification&&widgetId!==null)verification.remove(widgetId);
       dialog.remove();
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupCloudPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupDigitanPracticeId});
 })();

@@ -20,7 +20,7 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
-test('Hosted and file imports preserve trained grades and learned skill levels', async () => {
+test('Digitan and file imports preserve trained grades and learned skill levels', async () => {
   const outfitId = '100201';
   const options = {roster: {'1002': {outfits: {[outfitId]: {rarity: 3, strategy: 1}}}},
     course: {distanceType: 2, surface: 2}};
@@ -53,26 +53,20 @@ test('Hosted and file imports preserve trained grades and learned skill levels',
   const exported = JSON.parse(io.stringify(build));
   assert.deepEqual(exported.aptitudes, ['F', 'S', 'A', 'D', 'S', 'A', 'D', 'F', 'S', 'B']);
   assert.equal(exported.learnedSkillLevels['100021'], 4);
-  const normalized = {
-    outfitId, speed:1523, stamina:710, power:1190, guts:784, wisdom:1302,
-    aptitudes:['F','S','A','D','S','A','D','F','S','B'],
-    skills:['100021', white], learnedSkillLevels:{'100021':4},
-    starCount:4, strategy:'Nige', veteranRankScore:25861,
-  };
   let requests = 0;
   realm.fetch = async (url, request) => {
     requests++;
-    assert.equal(url, 'https://relay.example/v2/compare/partner');
-    assert.equal(request.method, 'POST');
-    assert.equal(request.headers['X-Turnstile-Token'], 'test-human');
-    assert.deepEqual(JSON.parse(request.body), {partner_id:'012345678'});
-    return {ok:true, json:async () => normalized};
+    assert.equal(url, 'https://relay.example/v1/partners/012345678');
+    assert.equal(request.credentials, 'omit');
+    return {ok:true, json:async () => response};
   };
   try {
-    const {lookupCloudPracticeId, buildFromDetails} = realm.UmaForkPartner;
-    const details = await lookupCloudPracticeId('012345678', {apiOrigin:'https://relay.example', mode:'live'}, 'test-human');
+    const {lookupDigitanPracticeId, convert} = realm.UmaForkPartner;
+    const record = await lookupDigitanPracticeId('012345678', 'https://relay.example');
     assert.equal(requests, 1);
-    assert.equal(io.stringify(buildFromDetails(details, options)), io.stringify(build));
+    assert.equal(io.stringify(convert(record, options)), io.stringify(build));
+    realm.fetch = async () => ({ok:true, json:async () => ({...response, id:123456789})});
+    await assert.rejects(lookupDigitanPracticeId('012345678', 'https://relay.example'), /requested Practice Partner/);
   } finally {
     delete realm.fetch;
   }
