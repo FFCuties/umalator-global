@@ -256,8 +256,8 @@
       cloudConfig=config;
       if(config) {
         dialog.querySelector('[data-local-note]').hidden=true;
-        const info=dialog.querySelector('[data-cloud-info]');info.hidden=false;
-        info.textContent=config.mode==='demo'?'Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.':'Search uses the FFCuties hosted Practice Partner service.';
+        const info=dialog.querySelector('[data-cloud-info]');info.hidden=config.mode!=='demo';
+        if(config.mode==='demo')info.textContent='Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.';
         if(config.mode==='live') {
           verification=await loadTurnstile();
           if(!dialog.open)return;
@@ -298,7 +298,7 @@
       if (pendingLookup || !configReady || (cloudConfig?.mode==='live'&&!turnstileToken)) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
-      status.textContent = 'Retrieving the veteran build from PartnerLookup…';
+      status.textContent = 'Searching…';
       try {
         const code = lookupForm.elements.partnerId.value;
         const record = cloudConfig ? await lookupCloudPracticeId(code,cloudConfig,turnstileToken,pendingLookup.signal) : await lookupPracticeId(code,pendingLookup.signal);
