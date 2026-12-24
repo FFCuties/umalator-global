@@ -83,6 +83,16 @@ test('Hosted and file imports preserve trained grades and learned skill levels',
   assert.match(read('compare/index.html'), /partner-import\.js\?v=/);
 });
 
+test('Partner ID search uses the Compare input and button styles', () => {
+  const importer = read('partner-import.js');
+  const css = read('bundle.css');
+  assert.match(importer, /<input class="fork-partner-id-input" name="partnerId"/);
+  assert.match(importer, /<button type="button" class="stdBtn btnType2" data-close-search>Close/);
+  assert.match(importer, /<button type="submit" class="stdBtn btnType1">Search Practice ID/);
+  assert.match(css, /\.fork-partner-actions\{[^}]*display:flex/);
+  assert.match(css, /html\[data-fork-theme="dark"\] \.fork-partner-id-input\{[^}]*background:var\(--fork-control\)/);
+});
+
 test('local Practice Partner lookups are confined to the desktop mirror', async () => {
   const {lookupPracticeId} = realm.UmaForkPartner;
   const record = {card_id:106802, skill_array:[]};

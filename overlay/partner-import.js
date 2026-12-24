@@ -208,10 +208,15 @@
       <h2>Import Practice Partner</h2>
       <div data-search-stage>
       <form data-lookup>
-        <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
-        <button type="submit">Search Practice ID</button>
+        <label>9-digit Practice Partner ID
+          <input class="fork-partner-id-input" name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required autofocus>
+        </label>
+        <div data-cloud-challenge></div>
+        <div class="fork-partner-actions">
+          <button type="button" class="stdBtn btnType2" data-close-search>Close</button>
+          <button type="submit" class="stdBtn btnType1">Search Practice ID</button>
+        </div>
       </form>
-      <div data-cloud-challenge></div>
       <p data-cloud-info hidden></p>
       <p data-local-note hidden>Sign in to your local Practice Partner manager first.</p>
       <div data-veteran-options>
@@ -233,7 +238,7 @@
         <button type="submit" class="stdBtn btnType1">Import Build</button>
       </form>
       <p data-status role="status" aria-live="polite"></p>
-      <form method="dialog"><button>Close</button></form>`;
+      <form method="dialog" data-aptitude-close hidden><button class="stdBtn btnType2">Close</button></form>`;
     const paste = dialog.querySelector('[data-paste]');
     const searchStage = dialog.querySelector('[data-search-stage]');
     const aptitudeForm = dialog.querySelector('[data-aptitude-form]');
@@ -301,7 +306,8 @@
     });
 
     const lookupForm = dialog.querySelector('[data-lookup]');
-    const lookupButton = lookupForm.querySelector('button');
+    const lookupButton = lookupForm.querySelector('button[type="submit"]');
+    lookupForm.querySelector('[data-close-search]').addEventListener('click', () => dialog.close());
     const selectForm = dialog.querySelector('[data-select]');
     const select = selectForm.elements.veteran;
     const status = dialog.querySelector('[data-status]');
@@ -399,7 +405,7 @@
       searchStage.hidden = true;
       aptitudeForm.hidden = false;
       dialog.classList.add('fork-aptitude-dialog');
-      dialog.querySelector('form[method="dialog"] button').classList.add('stdBtn','btnType2');
+      dialog.querySelector('[data-aptitude-close]').hidden = false;
       dialog.querySelector('h2').textContent = 'Select Aptitudes';
       dialog.setAttribute('aria-label','Select Aptitudes');
       status.textContent = '';

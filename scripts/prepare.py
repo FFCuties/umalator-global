@@ -884,13 +884,20 @@ def prepare(read, sha, dest, files):
     (dest / 'simulator.worker.js').write_text(worker, encoding='utf-8')
     css = (localize(read(base + 'bundle.css').decode()) +
            '\n.fork-sp{margin-inline-start:.65em;white-space:nowrap;font-weight:600}\n' + SUMMARY_CSS + DARK_MODE_CSS +
-           '\n.fork-partner-dialog{box-sizing:border-box;width:min(28rem,calc(100% - 2rem));border:1px solid #777;border-radius:.75rem;padding:1rem 1.25rem}'
-           '\n.fork-partner-dialog::backdrop{background:#0007}.fork-partner-dialog h2{margin:0 0 .75rem}'
+           '\n.fork-partner-dialog{box-sizing:border-box;width:min(28rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);border:1px solid #e0d6cc;border-radius:.75rem;padding:1.25rem;background:#fafafa;color:#794016;font-family:Inter,"Noto Sans JP",sans-serif}'
+           '\n.fork-partner-dialog::backdrop{background:#0007}.fork-partner-dialog h2{margin:0 0 1rem;font-size:1.25em;font-weight:700;line-height:1.3}'
            '\n.fork-partner-dialog label{display:block;margin-bottom:.5rem}.fork-partner-dialog :is(input,textarea,select){max-width:100%}'
+           '\n.fork-partner-dialog [data-lookup]>label{display:grid;gap:.4rem;margin:0;font-weight:700}'
+           '\n.fork-partner-id-input{box-sizing:border-box;width:100%;min-width:0;min-height:2.7rem;padding:.45em .7em;color:inherit;background:#fff;border:2px solid #e0d6cc;border-radius:6px;font:inherit;font-variant-numeric:tabular-nums}'
+           '\n.fork-partner-id-input:focus-visible{outline:2px solid #528c22;outline-offset:2px}'
+           '\n.fork-partner-dialog [data-cloud-challenge]{max-width:100%;overflow-x:auto}'
+           '\n.fork-partner-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.65rem;margin:.9rem 0 .25rem}'
+           '\n.fork-partner-actions>button{max-width:100%;font-family:inherit}'
+           '\n.fork-partner-dialog [data-status]{margin:0;line-height:1.4}.fork-partner-dialog [data-status]:not(:empty){margin-top:.75rem}'
+           '\n.fork-partner-dialog [data-veteran-options]{margin-top:1rem}'
            '\n.fork-partner-dialog textarea{box-sizing:border-box;display:block;width:100%;margin-top:.25rem}'
-            '\n.fork-partner-dialog [hidden]{display:none!important}'
-           '\n.fork-aptitude-dialog{font-family:Inter,"Noto Sans JP",sans-serif;background:#fafafa;color:#794016;border-color:#e0d6cc}'
-           '\n.fork-aptitude-dialog h2{font-size:1.25em;font-weight:700}'
+           '\n.fork-partner-dialog [hidden]{display:none!important}'
+           '\n.fork-aptitude-dialog h2{margin-bottom:.75rem}'
            '\n.fork-partner-dialog [data-aptitude-form]:not([hidden]){display:grid;gap:8px}'
            '\n.fork-aptitude-row{min-width:0}'
            '\n.fork-aptitude-field{display:flex;align-items:center;gap:8px;background:#fff;color:#794016;border:2px solid #e0d6cc;border-radius:6px;font-weight:700;min-height:1.8em;padding:0 8px}'
@@ -908,7 +915,9 @@ def prepare(read, sha, dest, files):
            '\n.fork-aptitude-dialog form[method="dialog"]>button{font-family:inherit}'
            '\nhtml[data-fork-theme="dark"] .fork-aptitude-dialog :is(.fork-aptitude-field,.fork-aptitude-menu){background:var(--fork-control);border-color:var(--fork-outline);color:var(--fork-text)}'
            '\nhtml[data-fork-theme="dark"] .fork-aptitude-menu>button[aria-selected="true"]{background:var(--fork-raised)}'
-           '\nhtml[data-fork-theme="dark"] .fork-partner-dialog{color-scheme:dark;background:var(--fork-panel);color:var(--fork-text)}\n').encode('utf-8')
+           '\nhtml[data-fork-theme="dark"] .fork-partner-dialog{color-scheme:dark;background:var(--fork-panel);color:var(--fork-text);border-color:var(--fork-border)}'
+           '\nhtml[data-fork-theme="dark"] .fork-partner-id-input{background:var(--fork-control);border-color:var(--fork-outline);color:var(--fork-text)}'
+           '\nhtml[data-fork-theme="dark"] .fork-partner-id-input:focus-visible{outline-color:var(--fork-accent)}\n').encode('utf-8')
     (dest / 'bundle.css').write_bytes(css)
     css_version = sha256(css).hexdigest()[:12]
     catalog_js = 'globalThis.UmaForkData=' + json.dumps(catalog) + ';'
