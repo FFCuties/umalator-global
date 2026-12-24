@@ -60,7 +60,7 @@ test('Digitan veteran and Stables exports preserve trained grades and learned sk
   assert.match(read('compare/index.html'), /partner-import\.js\?v=/);
 });
 
-test('imported partner aptitudes follow race conditions unless a visitor selects a trained category', () => {
+test('imported partner aptitudes are chosen once; original grade editor remains editable', () => {
   const build = {...kachi,outfitId:'106802',partnerAptitudeSource:'106802',learnedSkillLevels:{},
     aptitudes:['E','C','S','A','S','B','C','G','A','G'],strategy:'Nige',
     partnerAptitudeSelection:{surface:null,distance:null}};
@@ -94,9 +94,24 @@ test('imported partner aptitudes follow race conditions unless a visitor selects
   const changed=io.syncPartnerAptitudes({...build,outfitId:'100101'},medium);
   assert.equal(io.hasTrainedAptitudes(changed),false);
   assert.match(read('bundle.js'),/UmaFork\.partnerState\(/);
-  assert.match(read('bundle.js'),/UmaFork\.trainedAptitudeControl\(/);
+  assert.doesNotMatch(read('bundle.js'),/UmaFork\.trainedAptitudeControl\(/);
+  const selected = realm.UmaForkPartner.selectImportedAptitudes(build,long,{surface:'0',distance:'2',style:'1'});
+  assert.deepEqual(grades(selected),['S','A','B']);
+  assert.equal(selected.strategy,'Senkou');
+  assert.deepEqual(Array.from(selected.aptitudes),build.aptitudes);
+  assert.throws(()=>realm.UmaForkPartner.selectImportedAptitudes(build,long,{surface:'0',distance:'auto',style:'1'}),/valid distance/);
+  state.setState({...ref.current.state,uma1:selected});
+  assert.deepEqual(grades(ref.current.state.uma1),['S','A','B']);
+  state.setState({...ref.current.state,uma1:{...selected,distanceAptitude:'C',strategyAptitude:'A'}});
+  state.setState({...ref.current.state,courseId:1});
+  assert.deepEqual(grades(ref.current.state.uma1),['C','A','A']);
+  state.setState({...ref.current.state,uma1:{...ref.current.state.uma1,strategy:'Nige'}});
+  assert.deepEqual(grades(ref.current.state.uma1),['C','A','A']);
+  assert.match(read('partner-import.js'),/data-aptitude-form hidden[\s\S]*?name="surface"[\s\S]*?name="distance"[\s\S]*?name="style"[\s\S]*?Import Build/);
+  assert.match(read('partner-import.js'),/searchStage\.hidden = true;\s*aptitudeForm\.hidden = false/);
   assert.match(read('bundle.js'),/\w+\.courseDistance==\w+\.courseDistance&&\w+\.children==\w+\.children&&\w+\.course===\w+\.course/);
-  assert.match(read('bundle.css'),/\.fork-trained-aptitude>select\.horseStrategySelect\{position:static/);
+  assert.doesNotMatch(read('bundle.css'),/\.fork-trained-aptitude/);
+  assert.match(read('bundle.css'),/\[data-aptitude-form\]:not\(\[hidden\]\)\{display:grid/);
   assert.match(read('partner-import.js'),/\[data-veteran-options\].*hidden\s*=\s*true/);
 });
 
