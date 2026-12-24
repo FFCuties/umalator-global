@@ -95,6 +95,8 @@ test('imported partner aptitudes follow race conditions unless a visitor selects
   assert.equal(io.hasTrainedAptitudes(changed),false);
   assert.match(read('bundle.js'),/UmaFork\.partnerState\(/);
   assert.match(read('bundle.js'),/UmaFork\.trainedAptitudeControl\(/);
+  assert.match(read('bundle.js'),/\w+\.courseDistance==\w+\.courseDistance&&\w+\.children==\w+\.children&&\w+\.course===\w+\.course/);
+  assert.match(read('bundle.css'),/\.fork-trained-aptitude>select\.horseStrategySelect\{position:static/);
   assert.match(read('partner-import.js'),/\[data-veteran-options\].*hidden\s*=\s*true/);
 });
 
