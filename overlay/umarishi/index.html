@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142b25">
+  <title>UmaRishi · Virtual Rooms</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="top"><div class="wrap brand"><span class="mark" aria-hidden="true">U</span> UmaRishi</div></header>
+  <main class="wrap">
+    <header class="hero">
+      <div><p class="eyebrow">CM23 PISCES CUP</p><h1>Virtual Rooms</h1><p class="course">Nakayama · Turf 2,000 m · Right · Firm</p></div>
+      <div class="hero-actions">
+        <label class="outline file-button">Open results JSON<input type="file" id="open-results" accept=".json,application/json"></label>
+        <label class="outline file-button">Attach Excel<input type="file" id="open-report" accept=".xlsx"></label>
+        <button type="button" id="run-button" class="primary" hidden>Run CM23 test</button>
+        <a class="outline" id="download" download="UmaRishi-CM23.xlsx" hidden>Download Excel</a>
+      </div>
+    </header>
+    <p id="status" class="status" role="status">Open a CM23 result JSON to inspect your races. Files stay in your browser.</p>
+    <section class="cards" aria-label="Run summary" id="cards" hidden>
+      <article class="card"><h2>Team 1 win rate</h2><p class="metric" id="win-rate">—</p><p class="detail" id="wins"></p></article>
+      <article class="card"><h2>Completed races</h2><p class="metric" id="races">—</p><p class="detail" id="seed"></p></article>
+      <article class="card"><h2>Windows / Linux parity</h2><p class="metric parity" id="parity">—</p><p class="detail" id="parity-detail"></p></article>
+    </section>
+    <div id="results" class="results" hidden>
+      <section class="panel">
+        <div class="panel-header"><h2>Team 1 members</h2><p>Share of all races won by each member.</p></div>
+        <ul id="members" class="members"></ul>
+      </section>
+      <section class="panel races">
+        <div class="panel-header race-header"><div><h2>Race results</h2><p id="visible-count"></p></div>
+          <label class="filter">Winner <select id="filter"><option value="">All teams</option><option value="1">Team 1</option><option value="2">Team 2</option><option value="3">Team 3</option></select></label>
+        </div>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Race</th><th scope="col">Seed</th><th scope="col">Winner</th><th scope="col">Field slot</th></tr></thead><tbody id="race-list"></tbody></table></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

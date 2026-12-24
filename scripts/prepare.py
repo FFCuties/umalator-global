@@ -934,6 +934,8 @@ def prepare(read, sha, dest, files):
     card_version = sha256((dest / 'build-card.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/ocr-reading.js', dest / 'ocr-reading.js')
     ocr_version = sha256((dest / 'ocr-reading.js').read_bytes()).hexdigest()[:12]
+    if (files / 'overlay/umarishi').is_dir():
+        shutil.copytree(files / 'overlay/umarishi', dest / 'umarishi')
     (dest / 'LICENSE').write_bytes(read('LICENSE'))
     readable_changes(read, dest / 'source-changes', sha, preset_labels)
     for route in ROUTES:
