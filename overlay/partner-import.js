@@ -381,7 +381,26 @@
         if(config.mode==='live') {
           verification=await loadTurnstile();
           if(!dialog.open||pendingBuild)return;
-          widgetId=verification.render(dialog.querySelector('[data-cloud-challenge]'),{sitekey:config.turnstileSiteKey,action:'practice_partner_lookup',callback:value=>{turnstileToken=value;updateLookupButton();},'expired-callback':()=>{turnstileToken='';updateLookupButton();},'error-callback':()=>{turnstileToken='';updateLookupButton();}});
+          const verificationError = 'Verification failed. Close and reopen the search to try again.';
+          widgetId = verification.render(dialog.querySelector('[data-cloud-challenge]'), {
+            sitekey: config.turnstileSiteKey,
+            action: 'practice_partner_lookup',
+            appearance: 'interaction-only',
+            callback: token => {
+              turnstileToken = token;
+              if (status.textContent === verificationError) status.textContent = '';
+              updateLookupButton();
+            },
+            'expired-callback': () => {
+              turnstileToken = '';
+              updateLookupButton();
+            },
+            'error-callback': () => {
+              turnstileToken = '';
+              if (!pendingLookup && dialog.open) status.textContent = verificationError;
+              updateLookupButton();
+            },
+          });
         }
       }
       configReady=true;updateLookupButton();
