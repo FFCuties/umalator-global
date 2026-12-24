@@ -78,33 +78,27 @@
     }
   }
 
-  function delay(ms, signal) {
-    return new Promise((resolve,reject) => {
-      const abort=()=>{clearTimeout(timer);reject(new DOMException('Lookup cancelled','AbortError'));};
-      const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
-      if(signal?.aborted)return abort();
-      signal?.addEventListener('abort',abort,{once:true});
-    });
-  }
-
   async function lookupCloudPracticeId(code, config, turnstileToken, signal) {
-    code=String(code).trim();
-    if(!/^[0-9]{9}$/.test(code))throw new Error('Enter a nine-digit Global Practice Partner ID.');
-    if(config.mode==='demo'&&code!=='000000001')throw new Error('The hosted API is in demo mode. Use demo ID 000000001.');
-    const options={signal,credentials:'omit',cache:'no-store',redirect:'error'};
-    const read=async response=>{const r=await response.json();if(!response.ok)throw new Error(r.error||'Hosted lookup failed.');return r;};
-    let response=await read(await fetch(config.apiOrigin+'/v1/lookup',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partner_id:code,turnstile_token:turnstileToken||''})}));
-    if(!/^[a-f0-9-]{36}$/.test(response.job_id||'')||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
-    const jobId=response.job_id;
-    for(let i=0;i<38 && ['queued','leased'].includes(response.state);i++) {
-      await delay(5000,signal);
-      response=await read(await fetch(config.apiOrigin+'/v1/jobs/'+jobId,options));
-      if(response.job_id!==jobId||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
+    code = String(code).trim();
+    if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    if (config.mode === 'demo' && code !== '000000001') {
+      throw new Error('The hosted API is in demo mode. Use demo ID 000000001.');
     }
-    if(response.state!=='completed')throw new Error(response.error||'Lookup timed out. Please try again.');
-    const result=response.result;
-    if(result?.provider!=='PartnerLookup'||result.source!=='Partner'||result.id!==Number(code)||!result.gameJson||Boolean(result.demo)!==(config.mode==='demo'))throw new Error('Public API returned the wrong veteran.');
-    return result.gameJson;
+    const headers = {'Content-Type': 'application/json'};
+    if (turnstileToken) headers['X-Turnstile-Token'] = turnstileToken;
+    let response;
+    try {
+      response = await fetch(config.apiOrigin + '/v2/compare/partner', {
+        method: 'POST', headers, body: JSON.stringify({partner_id: code}),
+        signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw new Error('Could not connect to the Practice Partner search. Try again.');
+    }
+    const build = await response.json().catch(() => null);
+    if (!response.ok || !build) throw new Error(build?.error || 'Practice Partner search failed.');
+    return build;
   }
 
   async function loadTurnstile() {
@@ -157,15 +151,11 @@
     send();
   }
 
-  function convert(source, {roster, course} = {}) {
+  function convert(source, options) {
     const record = veteranRecord(source);
     if (!record || !Number.isInteger(record.card_id) || !Array.isArray(record.skill_array)) {
       throw new Error('Choose a Digitan veteran JSON with an outfit and learned skills.');
     }
-    const outfitId = String(record.card_id);
-    const outfit = roster?.[outfitId.slice(0, 4)]?.outfits[outfitId];
-    if (!outfit) throw new Error(`Outfit ${outfitId} is unavailable in this simulator.`);
-
     const aptitudes = aptitudeFields.map(field => {
       const value = record[field];
       if (!Number.isInteger(value) || value < 1 || value > 8) throw new Error(`Missing or invalid ${field}.`);
@@ -184,26 +174,44 @@
       return id;
     });
 
-    const starCount = record.rarity ?? outfit.rarity;
+    return buildFromDetails({
+      outfitId: String(record.card_id),
+      speed: record.speed, stamina: record.stamina, power: record.power, guts: record.guts, wisdom: record.wiz,
+      aptitudes, skills, learnedSkillLevels,
+      starCount: record.rarity,
+      strategy: styles[record.running_style - 1],
+      veteranRankScore: record.rank_score,
+    }, options);
+  }
+
+  function buildFromDetails(details, {roster, course} = {}) {
+    const {outfitId, skills, aptitudes, learnedSkillLevels} = details;
+    if (typeof outfitId !== 'string' || !/^\d{6}$/.test(outfitId) ||
+        !Array.isArray(skills) || !Array.isArray(aptitudes) || aptitudes.length !== aptitudeFields.length ||
+        !learnedSkillLevels) {
+      throw new Error('Practice Partner search returned an incomplete build.');
+    }
+    const outfit = roster?.[outfitId.slice(0, 4)]?.outfits[outfitId];
+    if (!outfit) throw new Error(`Outfit ${outfitId} is unavailable in this simulator.`);
+    const starCount = details.starCount ?? outfit.rarity;
     if (!Number.isInteger(starCount) || starCount < 1 || starCount > 5) throw new Error('Invalid trainee stars.');
     // The same card-to-unique mapping used by HorseDefTypes.uniqueSkillForUma.
     const uniqueId = String(10000 * (starCount > 2 ? 10 : 1) +
       10000 * (Number(outfitId.slice(-2)) - 1) + Number(outfitId.slice(1, -2)) * 10 + 1);
-    const styleIndex = (record.running_style ?? outfit.strategy) - 1;
     const strategy = skills.some(id => String(globalThis.UmaForkData.skills[id]?.groupId) === '20205')
-      ? 'Oonige' : styles[styleIndex];
+      ? 'Oonige' : details.strategy ?? styles[outfit.strategy - 1];
     const strategyIndex = styles.indexOf(strategy === 'Oonige' ? 'Nige' : strategy);
     const distanceIndex = [1, 2, 3, 4].includes(course?.distanceType) ? course.distanceType - 1 : 2;
     const surfaceIndex = course?.surface === 2 ? 9 : 8;
     const build = {
       outfitId, starCount, skills, aptitudes, strategy, learnedSkillLevels,
       partnerAptitudeSource: outfitId, partnerAptitudeSelection: {surface:null, distance:null},
-      speed: record.speed, stamina: record.stamina, power: record.power, guts: record.guts, wisdom: record.wiz,
+      speed: details.speed, stamina: details.stamina, power: details.power, guts: details.guts, wisdom: details.wisdom,
       distanceAptitude: aptitudes[distanceIndex], surfaceAptitude: aptitudes[surfaceIndex],
       strategyAptitude: aptitudes[4 + strategyIndex],
       uniqueLv: learnedSkillLevels[uniqueId] ?? (starCount % 3 + Math.floor(starCount / 3)),
     };
-    if (Number.isInteger(record.rank_score)) build.veteranRankScore = record.rank_score;
+    if (Number.isInteger(details.veteranRankScore)) build.veteranRankScore = details.veteranRankScore;
     return globalThis.UmaFork.parse(JSON.stringify(build));
   }
 
@@ -349,8 +357,10 @@
     const fileInput = dialog.querySelector('input[type=file]');
     // Keep public ID search focused; normal Import JSON is in Save & load.
     // Local installations still support importing raw veteran exports.
-    if (typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io') {
+    const publicPage = typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io';
+    if (publicPage) {
       dialog.querySelector('[data-veteran-options]').hidden = true;
+      dialog.querySelector('[data-local-note]').hidden = true;
     }
     let candidates = [];
     let pendingLookup = null;
@@ -360,6 +370,10 @@
     loadCloudConfig().then(async config=>{
       if(!dialog.open||pendingBuild)return;
       cloudConfig=config;
+      if (publicPage && !config) {
+        status.textContent = 'Practice Partner search is temporarily unavailable.';
+        return;
+      }
       if(config) {
         dialog.querySelector('[data-local-note]').hidden=true;
         const info=dialog.querySelector('[data-cloud-info]');info.hidden=config.mode!=='demo';
@@ -375,7 +389,11 @@
 
     function complete(record) {
       if (!dialog.open) return;
-      const build = convert(record, options);
+      showBuild(convert(record, options));
+    }
+
+    function showBuild(build) {
+      if (!dialog.open) return;
       const io = globalThis.UmaFork;
       for (const row of aptitudeRows) {
         const kind = row.dataset.aptitudeKind;
@@ -460,8 +478,13 @@
       status.textContent = 'Searching…';
       try {
         const code = lookupForm.elements.partnerId.value;
-        const record = cloudConfig ? await lookupCloudPracticeId(code,cloudConfig,turnstileToken,pendingLookup.signal) : await lookupPracticeId(code,pendingLookup.signal);
-        if (dialog.open) complete(record);
+        if (cloudConfig) {
+          const details = await lookupCloudPracticeId(code, cloudConfig, turnstileToken, pendingLookup.signal);
+          if (dialog.open) showBuild(buildFromDetails(details, options));
+        } else {
+          const record = await lookupPracticeId(code, pendingLookup.signal);
+          if (dialog.open) complete(record);
+        }
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
       } finally {
@@ -509,6 +532,6 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupCloudPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupCloudPracticeId});
   returnPartnerLookupLookup();
 })();

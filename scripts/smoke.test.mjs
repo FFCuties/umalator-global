@@ -20,7 +20,7 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
-test('Digitan veteran and Stables exports preserve trained grades and learned skill levels', () => {
+test('Hosted and file imports preserve trained grades and learned skill levels', async () => {
   const outfitId = '100201';
   const options = {roster: {'1002': {outfits: {[outfitId]: {rarity: 3, strategy: 1}}}},
     course: {distanceType: 2, surface: 2}};
@@ -53,6 +53,29 @@ test('Digitan veteran and Stables exports preserve trained grades and learned sk
   const exported = JSON.parse(io.stringify(build));
   assert.deepEqual(exported.aptitudes, ['F', 'S', 'A', 'D', 'S', 'A', 'D', 'F', 'S', 'B']);
   assert.equal(exported.learnedSkillLevels['100021'], 4);
+  const normalized = {
+    outfitId, speed:1523, stamina:710, power:1190, guts:784, wisdom:1302,
+    aptitudes:['F','S','A','D','S','A','D','F','S','B'],
+    skills:['100021', white], learnedSkillLevels:{'100021':4},
+    starCount:4, strategy:'Nige', veteranRankScore:25861,
+  };
+  let requests = 0;
+  realm.fetch = async (url, request) => {
+    requests++;
+    assert.equal(url, 'https://relay.example/v2/compare/partner');
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers['X-Turnstile-Token'], 'test-human');
+    assert.deepEqual(JSON.parse(request.body), {partner_id:'012345678'});
+    return {ok:true, json:async () => normalized};
+  };
+  try {
+    const {lookupCloudPracticeId, buildFromDetails} = realm.UmaForkPartner;
+    const details = await lookupCloudPracticeId('012345678', {apiOrigin:'https://relay.example', mode:'live'}, 'test-human');
+    assert.equal(requests, 1);
+    assert.equal(io.stringify(buildFromDetails(details, options)), io.stringify(build));
+  } finally {
+    delete realm.fetch;
+  }
   assert.throws(() => realm.UmaForkPartner.readExport('[]'), /Digitan veteran JSON or Stables export/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, proper_ground_dirt: undefined}, options), /proper_ground_dirt/);
   assert.throws(() => realm.UmaForkPartner.convert({...veteran, skill_array: [{skill_id: 999999999}]}, options), /Skills unavailable/);
