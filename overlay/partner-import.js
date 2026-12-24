@@ -42,6 +42,78 @@
     return result.gameJson;
   }
 
+  const channelPrefix = 'ffcuties-PartnerLookup-';
+  const noncePattern = /^[a-f0-9]{32}$/;
+
+  // Use a top-level local tab instead of a cross-origin HTTP request. PartnerLookup
+  // intentionally isolates window.opener, so the return page uses a temporary
+  // same-origin BroadcastChannel, not a change to PartnerLookup's security policy.
+  function openPartnerLookupLookup(code, signal) {
+    code = String(code).trim();
+    if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+    const channel = new BroadcastChannel(channelPrefix + nonce);
+    const url = `http://127.0.0.1:1616/partner-manager#ffcuties=${nonce}&id=${code}`;
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (error, record) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', abort);
+        channel.close();
+        if (error) reject(error); else resolve(record);
+      };
+      const abort = () => finish(new DOMException('Lookup cancelled', 'AbortError'));
+      const timeout = setTimeout(() => finish(new Error('The local lookup did not return. Check the PartnerLookup tab or try again.')), 120000);
+      channel.onmessage = event => {
+        const message = event.data;
+        if (message?.nonce !== nonce || message.id !== code || !message.record || !Number.isInteger(message.record.card_id)) return;
+        channel.postMessage({nonce, received: true});
+        finish(null, message.record);
+      };
+      signal?.addEventListener('abort', abort, {once: true});
+      if (signal?.aborted) return abort();
+      // Invoked synchronously from the Search button's submit gesture.
+      try {
+        if (!window.open(url, '_blank')) finish(new Error('Allow pop-ups for FFCuties, then try Search Practice ID again.'));
+      } catch (error) { finish(error); }
+    });
+  }
+
+  function returnPartnerLookupLookup() {
+    if (typeof location === 'undefined' || !location.hash.startsWith('#PartnerLookup-return=')) return;
+    const encoded = location.hash.slice('#PartnerLookup-return='.length);
+    // Remove the returned build from the address bar/history before processing.
+    history.replaceState(null, '', location.pathname + location.search);
+    let message;
+    try { message = JSON.parse(decodeURIComponent(encoded)); } catch { return; }
+    if (!noncePattern.test(message?.nonce || '') || !/^[0-9]{9}$/.test(message.id || '') || !Number.isInteger(message.record?.card_id)) return;
+    const channel = new BroadcastChannel(channelPrefix + message.nonce);
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Returning the Practice Partner build to FFCuties…';
+    function showNotice() { document.body.prepend(notice); }
+    if (document.body) showNotice(); else document.addEventListener('DOMContentLoaded', showNotice, {once:true});
+    let attempts = 0;
+    const send = () => {
+      if (++attempts > 20) {
+        clearInterval(retry); channel.close();
+        notice.textContent = 'The original search tab is unavailable. Return to it and try again.';
+        return;
+      }
+      channel.postMessage(message);
+    };
+    const retry = setInterval(send, 500);
+    channel.onmessage = event => {
+      if (event.data?.nonce !== message.nonce || event.data.received !== true) return;
+      clearInterval(retry); channel.close();
+      notice.textContent = 'Build transferred. Return to the original FFCuties tab.';
+      window.close();
+    };
+    send();
+  }
+
   function convert(source, {roster, course} = {}) {
     const record = veteranRecord(source);
     if (!record || !Number.isInteger(record.card_id) || !Array.isArray(record.skill_array)) {
@@ -101,7 +173,7 @@
         <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
         <button type="submit">Search Practice ID</button>
       </form>
-      <p>Uses your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
+      <p>Search opens the local PartnerLookup lookup in a temporary tab and returns the build here. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
         <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
@@ -154,9 +226,9 @@
       if (pendingLookup) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
-      status.textContent = 'Retrieving the veteran build from PartnerLookup…';
+      status.textContent = 'Waiting for the local PartnerLookup lookup tab. Confirm Retrieve there if asked.';
       try {
-        const record = await lookupPracticeId(lookupForm.elements.partnerId.value, pendingLookup.signal);
+        const record = await openPartnerLookupLookup(lookupForm.elements.partnerId.value, pendingLookup.signal);
         if (dialog.open) complete(record);
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
@@ -203,5 +275,6 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId, openPartnerLookupLookup});
+  returnPartnerLookupLookup();
 })();
