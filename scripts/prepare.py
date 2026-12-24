@@ -74,7 +74,7 @@ SUMMARY_CSS = '''
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}
 .fork-trained-aptitude{display:flex;align-items:center;justify-content:flex-end;gap:2px;flex:1 1 0;min-width:0}
-.fork-trained-aptitude>select.horseStrategySelect{min-width:0;max-width:100%;width:100%;font-size:.82em;text-overflow:ellipsis;background-color:transparent;color:inherit}
+.fork-trained-aptitude>select.horseStrategySelect{position:static;inset:auto;flex:1 1 0;min-width:0;max-width:100%;width:0;font-size:.82em;text-overflow:ellipsis;background-color:transparent;color:inherit}
 .fork-trained-aptitude>img{height:1.35em;width:auto;flex:none;object-fit:contain}
 html[data-fork-theme="dark"] .fork-trained-aptitude>select{color-scheme:dark}
 .horseAptitudes.fork-compact-aptitudes>.fork-live-rank{grid-area:rank;align-self:stretch;position:relative;align-items:center;justify-content:center;background:none;border:0;padding:0;height:auto;min-height:0}
@@ -386,6 +386,12 @@ def integrate_rating_bundle(bundle):
         f'{value}=-1,forkBuild={snapshot},forkRating={memo}(()=>{props}.compareSummary?{live_score}:'
         f'{props}.showScore?{calculate}(forkBuild):-1,[forkBuild,{props}.compareSummary,{props}.showScore,{course}]);'
         f'{value}={props}.showScore?forkRating:-1;')
+    # The upstream memo comparator checks courseDistance (not supplied by
+    # Compare) and children, but not course. That leaves the editor's course
+    # prop stale even while the race chart updates.
+    memo_course = match_once(bundle, r'\((\w+),(\w+)\)=>\1\.courseDistance==\2\.courseDistance&&\1\.children==\2\.children')
+    bundle = replace_once(bundle, memo_course[0],
+        memo_course[0] + f'&&{memo_course[1]}.course==={memo_course[2]}.course')
     header = match_once(bundle, rf'(\w+)\("div",\{{class:"horseSkillHeader"\}},({props}\.skillHeader\|\|\1\(\w+,\{{id:"skillheader"\}}\)),(\1\("output",\{{class:"fork-sp",title:"[^"]+"\}},{re.escape(POINTER)}\.summary\(\w+\(\)\.skills\.values\(\)\)\))\)')
     h, title, old_sp = header.groups()
     rank_thresholds = match_once(bundle, r'(\w+)\.findIndex\(\w+=>\w+>\w+\.score\)')[1]
@@ -446,6 +452,8 @@ def integrate_rating_bundle(bundle):
 
 
 def readable_rating_changes(horse, app):
+    horse = replace_once(horse, 'prev.courseDistance == next.courseDistance && prev.children == next.children',
+        'prev.courseDistance == next.courseDistance && prev.children == next.children && prev.course === next.course')
     score = match_once(horse, r'let score = -1;\s+if \(props\.showScore\) \{[^}]+\}')
     horse = replace_once(horse, score[0], f'''const build = useGetter(props.state);
 	const rating = useMemo(() => props.compareSummary ? {POINTER}.rating(build, scoreUma, props.course)
