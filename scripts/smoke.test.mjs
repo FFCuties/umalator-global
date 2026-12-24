@@ -89,7 +89,8 @@ test('Partner ID search uses the Compare input and button styles', () => {
   assert.match(importer, /<input class="fork-partner-id-input" name="partnerId"/);
   assert.match(importer, /<button type="button" class="stdBtn btnType2" data-close-search>Close/);
   assert.match(importer, /<button type="submit" class="stdBtn btnType1">Search Practice ID/);
-  assert.match(css, /\.fork-partner-actions\{[^}]*display:flex/);
+  assert.match(importer, /class="fork-partner-actions">\s*<span data-lookup-progress role="status"><\/span>\s*<button[^>]*data-close-search>Close/);
+  assert.match(css, /\.fork-partner-actions\{[^}]*display:flex;align-items:center/);
   assert.match(css, /html\[data-fork-theme="dark"\] \.fork-partner-id-input\{[^}]*background:var\(--fork-control\)/);
 });
 

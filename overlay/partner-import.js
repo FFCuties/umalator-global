@@ -213,6 +213,7 @@
         </label>
         <div data-cloud-challenge></div>
         <div class="fork-partner-actions">
+          <span data-lookup-progress role="status"></span>
           <button type="button" class="stdBtn btnType2" data-close-search>Close</button>
           <button type="submit" class="stdBtn btnType1">Search Practice ID</button>
         </div>
@@ -307,6 +308,7 @@
 
     const lookupForm = dialog.querySelector('[data-lookup]');
     const lookupButton = lookupForm.querySelector('button[type="submit"]');
+    const lookupProgress = lookupForm.querySelector('[data-lookup-progress]');
     lookupForm.querySelector('[data-close-search]').addEventListener('click', () => dialog.close());
     const selectForm = dialog.querySelector('[data-select]');
     const select = selectForm.elements.veteran;
@@ -451,7 +453,8 @@
       if (pendingLookup || !configReady || (cloudConfig?.mode==='live'&&!turnstileToken)) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
-      status.textContent = 'Searching…';
+      status.textContent = '';
+      lookupProgress.textContent = 'Searching…';
       try {
         const code = lookupForm.elements.partnerId.value;
         if (cloudConfig) {
@@ -464,6 +467,7 @@
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
       } finally {
+        lookupProgress.textContent = '';
         pendingLookup = null;
         if(verification&&widgetId!==null&&dialog.open){turnstileToken='';verification.reset(widgetId);}
         updateLookupButton();
