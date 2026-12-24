@@ -207,12 +207,30 @@
     return globalThis.UmaFork.parse(JSON.stringify(build));
   }
 
+  const aptitudeOptions = {
+    surface: ['Turf', 'Dirt'],
+    distance: ['Sprint', 'Mile', 'Medium', 'Long'],
+    style: ['Front Runner', 'Pace Chaser', 'Late Surger', 'End Closer', 'Runaway'],
+  };
+
+  function selectImportedAptitudes(build, course, selected) {
+    for (const [kind, names] of Object.entries(aptitudeOptions)) {
+      const value = String(selected[kind] ?? '');
+      if (!/^[0-9]$/.test(value) || Number(value) >= names.length) {
+        throw new Error('Choose a valid ' + kind + '.');
+      }
+      build = globalThis.UmaFork.choosePartnerAptitude(build, course, kind, value);
+    }
+    return build;
+  }
+
   function open(apply, options) {
     const dialog = document.createElement('dialog');
     dialog.className = 'fork-partner-dialog';
     dialog.setAttribute('aria-label', 'Import Practice Partner');
     dialog.innerHTML = `
       <h2>Import Practice Partner</h2>
+      <div data-search-stage>
       <form data-lookup>
         <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
         <button type="submit">Search Practice ID</button>
@@ -232,9 +250,19 @@
         <button type="submit">Import selected veteran</button>
       </form>
       </div>
+      </div>
+      <form data-aptitude-form hidden>
+        <label class="fork-aptitude-row"><span>Surface</span><select name="surface" required></select></label>
+        <label class="fork-aptitude-row"><span>Distance</span><select name="distance" required></select></label>
+        <label class="fork-aptitude-row"><span>Style</span><select name="style" required></select></label>
+        <button type="submit">Import Build</button>
+      </form>
       <p data-status role="status" aria-live="polite"></p>
       <form method="dialog"><button>Close</button></form>`;
     const paste = dialog.querySelector('[data-paste]');
+    const searchStage = dialog.querySelector('[data-search-stage]');
+    const aptitudeForm = dialog.querySelector('[data-aptitude-form]');
+    let pendingBuild = null;
     const lookupForm = dialog.querySelector('[data-lookup]');
     const lookupButton = lookupForm.querySelector('button');
     const selectForm = dialog.querySelector('[data-select]');
@@ -252,7 +280,7 @@
     function updateLookupButton() { lookupButton.disabled = !configReady || Boolean(pendingLookup) || (cloudConfig?.mode==='live' && !turnstileToken); }
     updateLookupButton();
     loadCloudConfig().then(async config=>{
-      if(!dialog.open)return;
+      if(!dialog.open||pendingBuild)return;
       cloudConfig=config;
       if(config) {
         dialog.querySelector('[data-local-note]').hidden=true;
@@ -260,7 +288,7 @@
         if(config.mode==='demo')info.textContent='Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.';
         if(config.mode==='live') {
           verification=await loadTurnstile();
-          if(!dialog.open)return;
+          if(!dialog.open||pendingBuild)return;
           widgetId=verification.render(dialog.querySelector('[data-cloud-challenge]'),{sitekey:config.turnstileSiteKey,action:'practice_partner_lookup',callback:value=>{turnstileToken=value;updateLookupButton();},'expired-callback':()=>{turnstileToken='';updateLookupButton();},'error-callback':()=>{turnstileToken='';updateLookupButton();}});
         }
       }
@@ -269,9 +297,40 @@
 
     function complete(record) {
       if (!dialog.open) return;
-      apply(convert(record, options));
-      dialog.close();
+      const build = convert(record, options);
+      const io = globalThis.UmaFork;
+      for (const [kind, names] of Object.entries(aptitudeOptions)) {
+        const control = aptitudeForm.elements[kind];
+        control.replaceChildren(...names.map((name,index) =>
+          new Option(name + ' - ' + io.trainedGrade(build,kind,index),String(index))));
+        control.value = String(io.aptitudeCategory(build,options.course,kind));
+      }
+      pendingBuild = build;
+      if (verification && widgetId !== null) verification.remove(widgetId);
+      widgetId = null;
+      verification = null;
+      turnstileToken = '';
+      searchStage.hidden = true;
+      aptitudeForm.hidden = false;
+      dialog.querySelector('h2').textContent = 'Select Aptitudes';
+      dialog.setAttribute('aria-label','Select Aptitudes');
+      status.textContent = '';
+      aptitudeForm.elements.surface.focus();
     }
+
+    aptitudeForm.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!pendingBuild) return;
+      try {
+        const selected = Object.fromEntries(Object.keys(aptitudeOptions).map(kind =>
+          [kind,aptitudeForm.elements[kind].value]));
+        apply(selectImportedAptitudes(pendingBuild,options.course,selected));
+        pendingBuild = null;
+        dialog.close();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
 
     function showExport(text) {
       if (text.length > 1024 * 1024) throw new Error('Choose a JSON export under 1 MB.');
@@ -350,6 +409,6 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId, lookupCloudPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, selectImportedAptitudes, lookupPracticeId, lookupCloudPracticeId});
   returnPartnerLookupLookup();
 })();
