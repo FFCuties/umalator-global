@@ -213,6 +213,22 @@
     style: ['Front Runner', 'Pace Chaser', 'Late Surger', 'End Closer', 'Runaway'],
   };
 
+  const aptitudeIcon = grade => 'https://alpha123.github.io/uma-tools/icons/utx_ico_statusrank_' +
+    String(7 - 'SABCDEFG'.indexOf(grade)).padStart(2,'0') + '.png';
+
+  function aptitudeRow(kind, label) {
+    return `<div class="fork-aptitude-row" data-aptitude-kind="${kind}">
+      <div class="fork-aptitude-field">
+        <span>${label}:</span>
+        <button type="button" class="fork-aptitude-toggle" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}">
+          <span data-aptitude-name></span><img data-aptitude-grade alt=""><span class="fork-aptitude-chevron" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="fork-aptitude-menu" role="listbox" aria-label="${label}" hidden></div>
+      <input type="hidden" name="${kind}">
+    </div>`;
+  }
+
   function selectImportedAptitudes(build, course, selected) {
     for (const [kind, names] of Object.entries(aptitudeOptions)) {
       const value = String(selected[kind] ?? '');
@@ -252,10 +268,10 @@
       </div>
       </div>
       <form data-aptitude-form hidden>
-        <label class="fork-aptitude-row"><span>Surface</span><select name="surface" required></select></label>
-        <label class="fork-aptitude-row"><span>Distance</span><select name="distance" required></select></label>
-        <label class="fork-aptitude-row"><span>Style</span><select name="style" required></select></label>
-        <button type="submit">Import Build</button>
+        ${aptitudeRow('surface','Surface')}
+        ${aptitudeRow('distance','Distance')}
+        ${aptitudeRow('style','Style')}
+        <button type="submit" class="stdBtn btnType1">Import Build</button>
       </form>
       <p data-status role="status" aria-live="polite"></p>
       <form method="dialog"><button>Close</button></form>`;
@@ -263,6 +279,68 @@
     const searchStage = dialog.querySelector('[data-search-stage]');
     const aptitudeForm = dialog.querySelector('[data-aptitude-form]');
     let pendingBuild = null;
+    const aptitudeRows = [...aptitudeForm.querySelectorAll('[data-aptitude-kind]')];
+    function closeAptitudeMenus(except) {
+      for (const row of aptitudeRows) {
+        if (row === except) continue;
+        row.querySelector('.fork-aptitude-menu').hidden = true;
+        row.querySelector('.fork-aptitude-toggle').setAttribute('aria-expanded','false');
+      }
+    }
+    function setAptitudeChoice(row, index, build) {
+      const kind = row.dataset.aptitudeKind;
+      const name = aptitudeOptions[kind][index];
+      const grade = globalThis.UmaFork.trainedGrade(build,kind,index);
+      row.querySelector('input').value = String(index);
+      row.querySelector('[data-aptitude-name]').textContent = name;
+      const icon = row.querySelector('[data-aptitude-grade]');
+      icon.src = aptitudeIcon(grade);
+      icon.alt = grade;
+      const toggle = row.querySelector('.fork-aptitude-toggle');
+      toggle.setAttribute('aria-label',kind[0].toUpperCase()+kind.slice(1)+': '+name+', '+grade);
+      for (const option of row.querySelectorAll('[role=option]')) {
+        option.setAttribute('aria-selected',String(Number(option.dataset.index)===index));
+      }
+    }
+    for (const row of aptitudeRows) {
+      const toggle = row.querySelector('.fork-aptitude-toggle');
+      const menu = row.querySelector('.fork-aptitude-menu');
+      function showMenu() {
+        closeAptitudeMenus(row);
+        menu.hidden = false;
+        toggle.setAttribute('aria-expanded','true');
+        menu.querySelector('[aria-selected=true]')?.focus();
+      }
+      toggle.addEventListener('click',()=>{
+        if (menu.hidden) showMenu();
+        else closeAptitudeMenus();
+      });
+      toggle.addEventListener('keydown',event=>{
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();showMenu();
+        }
+      });
+      menu.addEventListener('keydown',event=>{
+        if (event.key === 'Escape') {
+          event.preventDefault();event.stopPropagation();closeAptitudeMenus();toggle.focus();return;
+        }
+        const choices = [...menu.querySelectorAll('[role=option]')];
+        const current = choices.indexOf(document.activeElement);
+        const next = {ArrowDown:Math.min(choices.length-1,current+1),ArrowUp:Math.max(0,current-1),Home:0,End:choices.length-1}[event.key];
+        if (next !== undefined) {
+          event.preventDefault();choices[next]?.focus();
+        }
+      });
+      row.addEventListener('focusout',event=>{
+        if (event.relatedTarget && !row.contains(event.relatedTarget)) {
+          menu.hidden = true;toggle.setAttribute('aria-expanded','false');
+        }
+      });
+    }
+    dialog.addEventListener('click',event=>{
+      if (!event.target.closest('[data-aptitude-kind]')) closeAptitudeMenus();
+    });
+
     const lookupForm = dialog.querySelector('[data-lookup]');
     const lookupButton = lookupForm.querySelector('button');
     const selectForm = dialog.querySelector('[data-select]');
@@ -299,11 +377,31 @@
       if (!dialog.open) return;
       const build = convert(record, options);
       const io = globalThis.UmaFork;
-      for (const [kind, names] of Object.entries(aptitudeOptions)) {
-        const control = aptitudeForm.elements[kind];
-        control.replaceChildren(...names.map((name,index) =>
-          new Option(name + ' - ' + io.trainedGrade(build,kind,index),String(index))));
-        control.value = String(io.aptitudeCategory(build,options.course,kind));
+      for (const row of aptitudeRows) {
+        const kind = row.dataset.aptitudeKind;
+        const menu = row.querySelector('.fork-aptitude-menu');
+        const toggle = row.querySelector('.fork-aptitude-toggle');
+        menu.replaceChildren(...aptitudeOptions[kind].map((name,index)=>{
+          const option = document.createElement('button');
+          option.type = 'button';
+          option.tabIndex = -1;
+          option.setAttribute('role','option');
+          option.dataset.index = String(index);
+          const label = document.createElement('span');
+          label.textContent = name;
+          const grade = io.trainedGrade(build,kind,index);
+          const icon = document.createElement('img');
+          icon.src = aptitudeIcon(grade);
+          icon.alt = grade;
+          option.append(label,icon);
+          option.addEventListener('click',()=>{
+            setAptitudeChoice(row,index,build);
+            closeAptitudeMenus();
+            toggle.focus();
+          });
+          return option;
+        }));
+        setAptitudeChoice(row,io.aptitudeCategory(build,options.course,kind),build);
       }
       pendingBuild = build;
       if (verification && widgetId !== null) verification.remove(widgetId);
@@ -312,10 +410,12 @@
       turnstileToken = '';
       searchStage.hidden = true;
       aptitudeForm.hidden = false;
+      dialog.classList.add('fork-aptitude-dialog');
+      dialog.querySelector('form[method="dialog"] button').classList.add('stdBtn','btnType2');
       dialog.querySelector('h2').textContent = 'Select Aptitudes';
       dialog.setAttribute('aria-label','Select Aptitudes');
       status.textContent = '';
-      aptitudeForm.elements.surface.focus();
+      aptitudeRows[0].querySelector('.fork-aptitude-toggle').focus();
     }
 
     aptitudeForm.addEventListener('submit', event => {
@@ -409,6 +509,6 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, selectImportedAptitudes, lookupPracticeId, lookupCloudPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupCloudPracticeId});
   returnPartnerLookupLookup();
 })();
