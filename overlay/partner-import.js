@@ -59,6 +59,67 @@
     return result.gameJson;
   }
 
+  async function loadCloudConfig() {
+    // The local FFCuties mirror continues using the local session directly.
+    if (typeof location === 'undefined' || location.origin !== 'https://ffcuties.github.io') return null;
+    try {
+      const response = await fetch(new URL('partner-cloud-config.json', document.baseURI), {cache:'no-store', credentials:'omit'});
+      if (!response.ok) return null;
+      const config = await response.json();
+      if (config.enabled !== true) return null;
+      const url = new URL(config.apiOrigin);
+      if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Invalid public API URL.');
+      if (!['demo','live'].includes(config.mode) || (config.mode === 'live' && !config.turnstileSiteKey)) throw new Error('Incomplete public lookup configuration.');
+      return {...config, apiOrigin:url.origin};
+    } catch (error) {
+      // Missing configuration is allowed; a deliberately enabled invalid
+      // configuration must not be used to send requests to an unknown host.
+      return null;
+    }
+  }
+
+  function delay(ms, signal) {
+    return new Promise((resolve,reject) => {
+      const abort=()=>{clearTimeout(timer);reject(new DOMException('Lookup cancelled','AbortError'));};
+      const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
+      if(signal?.aborted)return abort();
+      signal?.addEventListener('abort',abort,{once:true});
+    });
+  }
+
+  async function lookupCloudPracticeId(code, config, turnstileToken, signal) {
+    code=String(code).trim();
+    if(!/^[0-9]{9}$/.test(code))throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    if(config.mode==='demo'&&code!=='000000001')throw new Error('The hosted API is in demo mode. Use demo ID 000000001.');
+    const options={signal,credentials:'omit',cache:'no-store',redirect:'error'};
+    const read=async response=>{const r=await response.json();if(!response.ok)throw new Error(r.error||'Hosted lookup failed.');return r;};
+    let response=await read(await fetch(config.apiOrigin+'/v1/lookup',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partner_id:code,turnstile_token:turnstileToken||''})}));
+    if(!/^[a-f0-9-]{36}$/.test(response.job_id||'')||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
+    const jobId=response.job_id;
+    for(let i=0;i<28 && ['queued','leased'].includes(response.state);i++) {
+      await delay(3000,signal);
+      response=await read(await fetch(config.apiOrigin+'/v1/jobs/'+jobId,options));
+      if(response.job_id!==jobId||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
+    }
+    if(response.state!=='completed')throw new Error(response.error||'Lookup timed out. Please try again.');
+    const result=response.result;
+    if(result?.provider!=='PartnerLookup'||result.source!=='Partner'||result.id!==Number(code)||!result.gameJson||Boolean(result.demo)!==(config.mode==='demo'))throw new Error('Public API returned the wrong veteran.');
+    return result.gameJson;
+  }
+
+  async function loadTurnstile() {
+    if(globalThis.turnstile)return globalThis.turnstile;
+    await new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      const timer=setTimeout(()=>reject(new Error('Human verification did not load.')),12000);
+      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async=true;script.onload=()=>{clearTimeout(timer);resolve();};script.onerror=()=>{clearTimeout(timer);reject(new Error('Human verification failed to load.'));};
+      document.head.append(script);
+    });
+    if(!globalThis.turnstile)throw new Error('Human verification unavailable.');
+    return globalThis.turnstile;
+  }
+
   const channelPrefix = 'ffcuties-PartnerLookup-';
   const noncePattern = /^[a-f0-9]{32}$/;
 
@@ -155,8 +216,10 @@
         <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
         <button type="submit">Search Practice ID</button>
       </form>
-      <p>Imports directly from your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
-      ${typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694' ? '' : '<p><a href="http://127.0.0.1:4694/umalator-global/compare/">Use local FFCuties</a> if this browser blocks the local API.</p>'}
+      <div data-cloud-challenge></div>
+      <p data-cloud-info hidden></p>
+      <div data-local-note><p>Imports directly from your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
+      ${typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694' ? '' : '<p><a href="http://127.0.0.1:4694/umalator-global/compare/">Use local FFCuties</a> if this browser blocks the local API.</p>'}</div>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
         <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
@@ -177,6 +240,24 @@
     const fileInput = dialog.querySelector('input[type=file]');
     let candidates = [];
     let pendingLookup = null;
+    let cloudConfig = null, turnstileToken = '', verification = null, widgetId = null, configReady = false;
+    function updateLookupButton() { lookupButton.disabled = !configReady || Boolean(pendingLookup) || (cloudConfig?.mode==='live' && !turnstileToken); }
+    updateLookupButton();
+    loadCloudConfig().then(async config=>{
+      if(!dialog.open)return;
+      cloudConfig=config;
+      if(config) {
+        dialog.querySelector('[data-local-note]').hidden=true;
+        const info=dialog.querySelector('[data-cloud-info]');info.hidden=false;
+        info.textContent=config.mode==='demo'?'Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.':'Search uses the FFCuties hosted Practice Partner service.';
+        if(config.mode==='live') {
+          verification=await loadTurnstile();
+          if(!dialog.open)return;
+          widgetId=verification.render(dialog.querySelector('[data-cloud-challenge]'),{sitekey:config.turnstileSiteKey,action:'practice_partner_lookup',callback:value=>{turnstileToken=value;updateLookupButton();},'expired-callback':()=>{turnstileToken='';updateLookupButton();},'error-callback':()=>{turnstileToken='';updateLookupButton();}});
+        }
+      }
+      configReady=true;updateLookupButton();
+    }).catch(error=>{if(dialog.open)status.textContent=error.message;});
 
     function complete(record) {
       if (!dialog.open) return;
@@ -206,18 +287,20 @@
 
     lookupForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (pendingLookup) return;
+      if (pendingLookup || !configReady || (cloudConfig?.mode==='live'&&!turnstileToken)) return;
       pendingLookup = new AbortController();
       lookupButton.disabled = true;
       status.textContent = 'Retrieving the veteran build from PartnerLookup…';
       try {
-        const record = await lookupPracticeId(lookupForm.elements.partnerId.value, pendingLookup.signal);
+        const code = lookupForm.elements.partnerId.value;
+        const record = cloudConfig ? await lookupCloudPracticeId(code,cloudConfig,turnstileToken,pendingLookup.signal) : await lookupPracticeId(code,pendingLookup.signal);
         if (dialog.open) complete(record);
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
       } finally {
         pendingLookup = null;
-        lookupButton.disabled = false;
+        if(verification&&widgetId!==null&&dialog.open){turnstileToken='';verification.reset(widgetId);}
+        updateLookupButton();
       }
     });
     paste.addEventListener('submit', event => {
@@ -252,12 +335,13 @@
     });
     dialog.addEventListener('close', () => {
       pendingLookup?.abort();
+      if(verification&&widgetId!==null)verification.remove(widgetId);
       dialog.remove();
     }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId, lookupCloudPracticeId});
   returnPartnerLookupLookup();
 })();

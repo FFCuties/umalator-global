@@ -882,6 +882,7 @@ def prepare(read, sha, dest, files):
     shutil.copyfile(files / 'overlay/build-io.js', dest / 'build-io.js')
     io_version = sha256((dest / 'build-io.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/partner-import.js', dest / 'partner-import.js')
+    shutil.copyfile(files / 'overlay/partner-cloud-config.json', dest / 'partner-cloud-config.json')
     partner_version = sha256((dest / 'partner-import.js').read_bytes()).hexdigest()[:12]
     shutil.copyfile(files / 'overlay/build-card.js', dest / 'build-card.js')
     card_version = sha256((dest / 'build-card.js').read_bytes()).hexdigest()[:12]
