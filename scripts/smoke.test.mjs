@@ -107,7 +107,11 @@ test('imported partner aptitudes are chosen once; original grade editor remains 
   assert.deepEqual(grades(ref.current.state.uma1),['C','A','A']);
   state.setState({...ref.current.state,uma1:{...ref.current.state.uma1,strategy:'Nige'}});
   assert.deepEqual(grades(ref.current.state.uma1),['C','A','A']);
-  assert.match(read('partner-import.js'),/data-aptitude-form hidden[\s\S]*?name="surface"[\s\S]*?name="distance"[\s\S]*?name="style"[\s\S]*?Import Build/);
+  assert.match(read('partner-import.js'),/data-aptitude-form hidden[\s\S]*?aptitudeRow\('surface','Surface'\)[\s\S]*?aptitudeRow\('distance','Distance'\)[\s\S]*?aptitudeRow\('style','Style'\)[\s\S]*?Import Build/);
+  assert.match(realm.UmaForkPartner.aptitudeIcon('A'),/utx_ico_statusrank_06\.png$/);
+  assert.match(realm.UmaForkPartner.aptitudeIcon('S'),/utx_ico_statusrank_07\.png$/);
+  assert.match(read('bundle.css'),/\.fork-aptitude-field\{[^}]*color:#794016;[^}]*border:2px solid #e0d6cc/);
+  assert.match(read('partner-import.js'),/role="listbox"/);
   assert.match(read('partner-import.js'),/searchStage\.hidden = true;\s*aptitudeForm\.hidden = false/);
   assert.match(read('bundle.js'),/\w+\.courseDistance==\w+\.courseDistance&&\w+\.children==\w+\.children&&\w+\.course===\w+\.course/);
   assert.doesNotMatch(read('bundle.css'),/\.fork-trained-aptitude/);
