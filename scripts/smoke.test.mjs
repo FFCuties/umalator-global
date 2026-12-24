@@ -83,6 +83,30 @@ test('Hosted and file imports preserve trained grades and learned skill levels',
   assert.match(read('compare/index.html'), /partner-import\.js\?v=/);
 });
 
+test('local Practice Partner lookups are confined to the desktop mirror', async () => {
+  const {lookupPracticeId} = realm.UmaForkPartner;
+  const record = {card_id:106802, skill_array:[]};
+  let requests = 0;
+  realm.fetch = async (url, request) => {
+    requests++;
+    assert.equal(url, '/api/ffcuties/lookup');
+    assert.equal(request.method, 'POST');
+    assert.deepEqual(JSON.parse(request.body), {partner_id:'012345678'});
+    return {ok:true, json:async () => ({source:'Partner', id:12345678, gameJson:record})};
+  };
+  try {
+    realm.location = {origin:'https://ffcuties.github.io'};
+    await assert.rejects(lookupPracticeId('012345678'), /desktop launcher/);
+    assert.equal(requests, 0);
+    realm.location.origin = 'http://127.0.0.1:4694';
+    assert.deepEqual(await lookupPracticeId('012345678'), record);
+    assert.equal(requests, 1);
+  } finally {
+    delete realm.location;
+    delete realm.fetch;
+  }
+});
+
 test('imported partner aptitudes are chosen once; original grade editor remains editable', () => {
   const build = {...kachi,outfitId:'106802',partnerAptitudeSource:'106802',learnedSkillLevels:{},
     aptitudes:['E','C','S','A','S','B','C','G','A','G'],strategy:'Nige',

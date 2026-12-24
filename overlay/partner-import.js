@@ -8,6 +8,7 @@
     'proper_running_style_oikomi', 'proper_ground_turf', 'proper_ground_dirt',
   ];
   const styles = ['Nige', 'Senkou', 'Sasi', 'Oikomi'];
+  const localMirrorOrigin = 'http://127.0.0.1:4694';
 
   function veteranRecord(source) {
     return source?.gameJson ?? source?.practice_partner_info ?? source;
@@ -25,36 +26,24 @@
   async function lookupPracticeId(code, signal) {
     code = String(code).trim();
     if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
-    const local = typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694';
-    const options = {signal, credentials: 'omit', cache: 'no-store', redirect: 'error'};
-    let endpoint = local ? '' : null;
-    // Probe only status, not the live game endpoint. Never retry a submitted
-    // lookup on another port: the first request could have succeeded already.
-    if (!local) {
-      for (const base of ['http://127.0.0.1:1616', 'http://127.0.0.1:4694']) {
-        try {
-          const check = await fetch(base + '/api/ffcuties/status', options);
-          if (!check.ok) continue;
-          const health = await check.json();
-          if (health.provider === 'PartnerLookup' && health.api_version === 2) { endpoint = base; break; }
-        } catch (error) { if (error.name === 'AbortError') throw error; }
-      }
+    if (typeof location === 'undefined' || location.origin !== localMirrorOrigin) {
+      throw new Error('Local lookup requires the FFCuties desktop launcher.');
     }
-    if (endpoint === null) throw new Error('The local API is unavailable. Start the updated PartnerLookup/FFCuties launcher once, or use the local FFCuties version if this browser blocks local-network access.');
     let response;
     try {
-      response = await fetch(endpoint + '/api/ffcuties/lookup', {
-        ...options, method: 'POST', headers: {'Content-Type': 'application/json'},
+      response = await fetch('/api/ffcuties/lookup', {
+        signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+        method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({partner_id: code}),
       });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
-      throw new Error('The PartnerLookup lookup connection failed. Check that the local API is running, or use the local FFCuties version.');
+      throw new Error('Could not connect to the local Practice Partner manager.');
     }
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `PartnerLookup lookup failed (HTTP ${response.status}).`);
-    if (result.provider !== 'PartnerLookup' || result.source !== 'Partner' || result.id !== Number(code) || !result.gameJson) {
-      throw new Error('The active local helper is not the PartnerLookup bridge or returned the wrong Practice Partner.');
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || `Local lookup failed (HTTP ${response.status}).`);
+    if (result?.source !== 'Partner' || result.id !== Number(code) || !result.gameJson) {
+      throw new Error('The local manager did not return the requested Practice Partner.');
     }
     return result.gameJson;
   }
@@ -112,43 +101,6 @@
     });
     if(!globalThis.turnstile)throw new Error('Human verification unavailable.');
     return globalThis.turnstile;
-  }
-
-  const channelPrefix = 'ffcuties-PartnerLookup-';
-  const noncePattern = /^[a-f0-9]{32}$/;
-
-  // Only for completing a search begun before this update was deployed.
-  function returnPartnerLookupLookup() {
-    if (typeof location === 'undefined' || !location.hash.startsWith('#PartnerLookup-return=')) return;
-    const encoded = location.hash.slice('#PartnerLookup-return='.length);
-    // Remove the returned build from the address bar/history before processing.
-    history.replaceState(null, '', location.pathname + location.search);
-    let message;
-    try { message = JSON.parse(decodeURIComponent(encoded)); } catch { return; }
-    if (!noncePattern.test(message?.nonce || '') || !/^[0-9]{9}$/.test(message.id || '') || !Number.isInteger(message.record?.card_id)) return;
-    const channel = new BroadcastChannel(channelPrefix + message.nonce);
-    const notice = document.createElement('p');
-    notice.setAttribute('role', 'status');
-    notice.textContent = 'Returning the Practice Partner build to FFCuties…';
-    function showNotice() { document.body.prepend(notice); }
-    if (document.body) showNotice(); else document.addEventListener('DOMContentLoaded', showNotice, {once:true});
-    let attempts = 0;
-    const send = () => {
-      if (++attempts > 20) {
-        clearInterval(retry); channel.close();
-        notice.textContent = 'The original search tab is unavailable. Return to it and try again.';
-        return;
-      }
-      channel.postMessage(message);
-    };
-    const retry = setInterval(send, 500);
-    channel.onmessage = event => {
-      if (event.data?.nonce !== message.nonce || event.data.received !== true) return;
-      clearInterval(retry); channel.close();
-      notice.textContent = 'Build transferred. Return to the original FFCuties tab.';
-      window.close();
-    };
-    send();
   }
 
   function convert(source, options) {
@@ -261,8 +213,7 @@
       </form>
       <div data-cloud-challenge></div>
       <p data-cloud-info hidden></p>
-      <div data-local-note><p>Imports directly from your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
-      ${typeof location !== 'undefined' && location.origin === 'http://127.0.0.1:4694' ? '' : '<p><a href="http://127.0.0.1:4694/umalator-global/compare/">Use local FFCuties</a> if this browser blocks the local API.</p>'}</div>
+      <p data-local-note hidden>Sign in to your local Practice Partner manager first.</p>
       <div data-veteran-options>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
@@ -358,9 +309,10 @@
     // Keep public ID search focused; normal Import JSON is in Save & load.
     // Local installations still support importing raw veteran exports.
     const publicPage = typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io';
+    const localPage = typeof location !== 'undefined' && location.origin === localMirrorOrigin;
+    dialog.querySelector('[data-local-note]').hidden = !localPage;
     if (publicPage) {
       dialog.querySelector('[data-veteran-options]').hidden = true;
-      dialog.querySelector('[data-local-note]').hidden = true;
     }
     let candidates = [];
     let pendingLookup = null;
@@ -370,12 +322,11 @@
     loadCloudConfig().then(async config=>{
       if(!dialog.open||pendingBuild)return;
       cloudConfig=config;
-      if (publicPage && !config) {
+      if (!localPage && !config) {
         status.textContent = 'Practice Partner search is temporarily unavailable.';
         return;
       }
       if(config) {
-        dialog.querySelector('[data-local-note]').hidden=true;
         const info=dialog.querySelector('[data-cloud-info]');info.hidden=config.mode!=='demo';
         if(config.mode==='demo')info.textContent='Hosted API demo: try ID 000000001. This is sample data, not a game-server lookup.';
         if(config.mode==='live') {
@@ -552,5 +503,4 @@
   }
 
   globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupCloudPracticeId});
-  returnPartnerLookupLookup();
 })();
