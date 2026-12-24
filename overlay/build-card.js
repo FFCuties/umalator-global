@@ -35,16 +35,21 @@
     const ids = Array.isArray(build.skills) ? build.skills.map(String) : [...build.skills.values()].map(String);
     const course = options.course;
     const style=STYLES[build.strategy] || build.strategy || 'Unassigned';
-    // Base outfit grades are authoritative; an imported build may carry unrelated old grades.
+    // Trained veteran grades are authoritative for practice partners; ordinary
+    // planned builds continue to use base outfit defaults and manual edits.
+    const trained=globalThis.UmaFork.hasTrainedAptitudes(build);
     const defaults=options.defaultAptitudes;
-    const aptitudes=Array.isArray(defaults) && defaults.length===10
+    const aptitudes=trained ? [...build.aptitudes] : Array.isArray(defaults) && defaults.length===10
       ? defaults.map(grade=>typeof grade==='number'?(' GFEDCBA'[grade] || '-'):grade)
       : [...(build.aptitudes ?? Array(10).fill('-'))];
-    const distanceIndex=course?.distanceType-1, surfaceIndex=course?.surface-1;
+    const distanceIndex=trained ? globalThis.UmaFork.aptitudeCategory(build,course,'distance') : course?.distanceType-1;
+    const surfaceIndex=trained ? globalThis.UmaFork.aptitudeCategory(build,course,'surface') : course?.surface-1;
     const styleIndex=['Nige','Senkou','Sasi','Oikomi'].indexOf(build.strategy==='Oonige'?'Nige':build.strategy);
-    if(distanceIndex>=0 && distanceIndex<4) aptitudes[distanceIndex]=build.distanceAptitude;
-    if(surfaceIndex>=0 && surfaceIndex<2) aptitudes[8+surfaceIndex]=build.surfaceAptitude;
-    if(styleIndex>=0) aptitudes[4+styleIndex]=build.strategyAptitude;
+    if(!trained) {
+      if(distanceIndex>=0 && distanceIndex<4) aptitudes[distanceIndex]=build.distanceAptitude;
+      if(surfaceIndex>=0 && surfaceIndex<2) aptitudes[8+surfaceIndex]=build.surfaceAptitude;
+      if(styleIndex>=0) aptitudes[4+styleIndex]=build.strategyAptitude;
+    }
     const group=(label,names,start,active)=>({label,entries:names.map((name,i)=>{
       const grade=aptitudes[start+i] ?? '-'; return {name,grade,icon:aptitudeIcon(grade),selected:i===active};
     })});
