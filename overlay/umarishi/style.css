@@ -36,6 +36,14 @@ button:disabled { cursor: wait; opacity: .65; }
 .status.error { color: #94302d; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .card, .panel { background: white; border: 1px solid var(--line); border-radius: 13px; }
+.local-run { padding: 20px; margin-bottom: 12px; }
+.local-run p { margin-top: 4px; font-size: .9rem; color: var(--quiet); }
+.local-run form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.local-run label { display: grid; gap: 5px; font-size: .85rem; font-weight: 600; }
+.local-run input { min-width: 0; max-width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.local-run input[type=number] { width: 70px; }
+.local-run progress { width: 100%; margin-top: 15px; accent-color: var(--accent); }
+#download-json { color: var(--accent); font-size: .83rem; }
 .card { padding: 19px 21px 17px; }
 .card h2 { font-size: .85rem; font-weight: 650; color: var(--quiet); }
 .metric { font-weight: 780; font-size: 2.1rem; letter-spacing: -.05em; line-height: 1.2; margin: 7px 0 5px; font-variant-numeric: tabular-nums; }

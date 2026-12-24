@@ -1,10 +1,13 @@
+import { loadEngine, localBytes, MAX_WORKERS, prepare, startPool } from './runner.mjs';
+
 const ui = (id) => document.getElementById(id);
 const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
 const raceList = ui('race-list');
 const filter = ui('filter');
 let run;
-let backend;
 let downloadUrl;
+let resultsUrl;
+let controller;
 
 function downloadReport(url) {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
@@ -20,6 +23,7 @@ function status(message, error = false) {
 }
 
 function showRaces() {
+  if (!run) return;
   const visible = run.races.filter((race) => !filter.value || race.winnerTeamId === Number(filter.value));
   ui('visible-count').textContent = `${visible.length} of ${run.races.length} races`;
   raceList.replaceChildren();
@@ -40,8 +44,10 @@ function showRun(next, report, live = false) {
   ui('races').textContent = run.count;
   ui('seed').textContent = `Starting seed ${run.seed}`;
   const states = { PASS: 'Matched', FAIL: 'Mismatch', PENDING: 'Pending' };
-  ui('parity').textContent = states[run.parity] || 'Pending';
-  ui('parity-detail').textContent = run.parity === 'PASS' ? 'Race results and Excel' : 'Windows reference run';
+  ui('parity-label').textContent = run.performance ? 'Browser throughput' : 'Windows / Linux parity';
+  ui('parity').textContent = run.performance ? run.performance.racesPerSecond.toFixed(1) : (states[run.parity] || 'Pending');
+  ui('parity-detail').textContent = run.performance ? `races/s · ${run.performance.workers} workers` :
+    (run.parity === 'PASS' ? 'Race results and Excel' : 'Windows reference run');
   const members = ui('members');
   members.replaceChildren();
   for (const member of run.members) {
@@ -63,9 +69,14 @@ function showRun(next, report, live = false) {
   }
   showRaces();
   downloadReport(report);
+  if (resultsUrl) URL.revokeObjectURL(resultsUrl);
+  resultsUrl = live ? URL.createObjectURL(new Blob([JSON.stringify(run)], { type: 'application/json' })) : undefined;
+  ui('download-json').hidden = !resultsUrl;
+  if (resultsUrl) ui('download-json').href = resultsUrl;
   ui('cards').hidden = false;
   ui('results').hidden = false;
-  status(live ? 'Fresh CM23 run completed.' : `Saved CM23 reference run · ${run.snapshot}`);
+  status(live ? `${run.count.toLocaleString()} races completed in ${run.performance.seconds.toFixed(2)} s.` :
+    `Saved CM23 run · ${run.snapshot}`);
 }
 
 function fromFile(value) {
@@ -103,38 +114,63 @@ ui('open-report').addEventListener('change', (event) => {
   status(`${file.name} is ready to download from this browser session.`);
 });
 
-async function fetchJson(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) throw new Error(`Request failed (${response.status}).`);
-  return response.json();
+function summarize(plan, output, workers) {
+  const races = output.packets.flatMap((packet) => packet.races).map((race, i) => ({ ...race, number: i + 1 }));
+  const winners = races.filter((race) => race.winnerTeamId === 1);
+  const members = plan.inputs[0].race.horses.filter((horse) => horse.input.team_id === 1)
+    .sort((a, b) => a.input.team_member_id - b.input.team_member_id)
+    .map(({ input }) => ({ name: `Member ${input.team_member_id}`,
+      wins: winners.filter((race) => race.winnerMemberId === input.team_member_id).length }));
+  return {
+    count: races.length, seed: races[0].seed, wins: winners.length, snapshot: plan.snapshot,
+    engineCommit: plan.engineCommit, resourceManifestSha256: plan.resourceManifestSha256, members, races,
+    performance: { workers, seconds: output.seconds, racesPerSecond: output.racesPerSecond },
+  };
 }
 
 filter.addEventListener('change', showRaces);
-ui('run-button').addEventListener('click', async () => {
-  ui('run-button').disabled = true;
-  status('Running the CM23 fixture. A sleeping server may take a minute to wake.');
+const fields = ['resources', 'plan', 'worker-count', 'run-button'];
+ui('worker-count').value = Math.min(MAX_WORKERS, 4, navigator.hardwareConcurrency || 1);
+ui('cancel').addEventListener('click', () => controller?.abort());
+ui('run-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (controller) return;
+  const workerCount = ui('worker-count').valueAsNumber;
+  const [resourceFile] = ui('resources').files;
+  const [planFile] = ui('plan').files;
+  controller = new AbortController();
+  const { signal } = controller;
+  fields.forEach((id) => { ui(id).disabled = true; });
+  ui('cancel').hidden = false;
+  const progress = ui('progress');
+  progress.removeAttribute('value');
+  progress.hidden = false;
+  let pool;
+  status('Loading the engine and local files…');
   try {
-    const result = await fetchJson(new URL('run', backend), { method: 'POST', signal: AbortSignal.timeout(180000) });
-    const response = await fetch(new URL(result.report, backend), { signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error('The Excel download is unavailable.');
-    showRun(result, URL.createObjectURL(await response.blob()), true);
-    if (result.cached) status('Showing the verified result from this server session.');
+    const [engine, resources, planBytes] = await Promise.all([
+      loadEngine(signal), localBytes(resourceFile), localBytes(planFile),
+    ]);
+    signal.throwIfAborted();
+    const plan = JSON.parse(new TextDecoder().decode(planBytes));
+    const schedule = prepare(plan, engine.config);
+    status(`Starting ${workerCount} browser workers…`);
+    pool = await startPool(engine.module, resources, workerCount, schedule, signal);
+    progress.max = plan.inputs.length;
+    progress.value = 0;
+    const result = await pool.run({ onProgress(completed) {
+      progress.value = completed;
+      status(`Running CM23 · ${completed.toLocaleString()} of ${plan.inputs.length.toLocaleString()} races`);
+    } });
+    showRun(summarize(plan, result, workerCount), undefined, true);
   } catch (error) {
-    status(`${error.message} The saved reference remains available.`, true);
+    if (signal.aborted) status('CM23 run cancelled.');
+    else status(`Could not complete the run. ${error.message}`, true);
   } finally {
-    ui('run-button').disabled = false;
+    pool?.close();
+    controller = undefined;
+    fields.forEach((id) => { ui(id).disabled = false; });
+    ui('cancel').hidden = true;
+    progress.hidden = true;
   }
 });
-
-const config = document.querySelector('meta[name="umarishi-api"]')?.content;
-if (config) {
-  try {
-    const url = new URL(config, location.href);
-    if (url.protocol === 'https:' || url.hostname === '127.0.0.1' || url.hostname === 'localhost') {
-      backend = url;
-      ui('run-button').hidden = false;
-    }
-  } catch {
-    status('Cloud runner configuration is unavailable. You can still open saved results.', true);
-  }
-}
