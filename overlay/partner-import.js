@@ -22,6 +22,26 @@
     return records;
   }
 
+  async function lookupPracticeId(code, signal) {
+    code = String(code).trim();
+    if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    let response;
+    try {
+      response = await fetch(`http://127.0.0.1:4694/api/partners/${code}`, {
+        signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
+      });
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw new Error('Cannot reach the local PartnerLookup bridge. Start it and allow local-network access if your browser asks.');
+    }
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `PartnerLookup lookup failed (HTTP ${response.status}).`);
+    if (result.provider !== 'PartnerLookup' || result.source !== 'Partner' || result.id !== Number(code) || !result.gameJson) {
+      throw new Error('The active local helper is not the PartnerLookup bridge or returned the wrong Practice Partner.');
+    }
+    return result.gameJson;
+  }
+
   function convert(source, {roster, course} = {}) {
     const record = veteranRecord(source);
     if (!record || !Number.isInteger(record.card_id) || !Array.isArray(record.skill_array)) {
@@ -77,8 +97,11 @@
     dialog.setAttribute('aria-label', 'Import Practice Partner');
     dialog.innerHTML = `
       <h2>Import Practice Partner</h2>
-      <p><a href="https://www.digitan.fans/partner-lookup" target="_blank" rel="noopener">Look up the ID on Digitan</a>.
-        Choose <strong>Add to stable</strong>, then <strong>Stables → Export</strong>.</p>
+      <form data-lookup>
+        <label>9-digit Practice Partner ID <input name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required></label>
+        <button type="submit">Search Practice ID</button>
+      </form>
+      <p>Uses your local PartnerLookup session. <a href="http://127.0.0.1:1616/" target="_blank" rel="noopener">Open PartnerLookup</a> to sign in.</p>
       <label>Upload veteran JSON <input type="file" accept=".json,application/json"></label>
       <form data-paste>
         <label>Or paste JSON <textarea name="veteranJson" rows="3" required></textarea></label>
@@ -91,11 +114,14 @@
       <p data-status role="status" aria-live="polite"></p>
       <form method="dialog"><button>Close</button></form>`;
     const paste = dialog.querySelector('[data-paste]');
+    const lookupForm = dialog.querySelector('[data-lookup]');
+    const lookupButton = lookupForm.querySelector('button');
     const selectForm = dialog.querySelector('[data-select]');
     const select = selectForm.elements.veteran;
     const status = dialog.querySelector('[data-status]');
     const fileInput = dialog.querySelector('input[type=file]');
     let candidates = [];
+    let pendingLookup = null;
 
     function complete(record) {
       if (!dialog.open) return;
@@ -123,6 +149,22 @@
       select.focus();
     }
 
+    lookupForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (pendingLookup) return;
+      pendingLookup = new AbortController();
+      lookupButton.disabled = true;
+      status.textContent = 'Retrieving the veteran build from PartnerLookup…';
+      try {
+        const record = await lookupPracticeId(lookupForm.elements.partnerId.value, pendingLookup.signal);
+        if (dialog.open) complete(record);
+      } catch (error) {
+        if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
+      } finally {
+        pendingLookup = null;
+        lookupButton.disabled = false;
+      }
+    });
     paste.addEventListener('submit', event => {
       event.preventDefault();
       try {
@@ -153,10 +195,13 @@
         fileInput.value = '';
       }
     });
-    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    dialog.addEventListener('close', () => {
+      pendingLookup?.abort();
+      dialog.remove();
+    }, {once: true});
     document.body.append(dialog);
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, lookupPracticeId});
 })();
