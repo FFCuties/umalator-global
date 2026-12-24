@@ -60,6 +60,44 @@ test('Digitan veteran and Stables exports preserve trained grades and learned sk
   assert.match(read('compare/index.html'), /partner-import\.js\?v=/);
 });
 
+test('imported partner aptitudes follow race conditions unless a visitor selects a trained category', () => {
+  const build = {...kachi,outfitId:'106802',partnerAptitudeSource:'106802',learnedSkillLevels:{},
+    aptitudes:['E','C','S','A','S','B','C','G','A','G'],strategy:'Nige',
+    partnerAptitudeSelection:{surface:null,distance:null}};
+  const mile = {distanceType:2,surface:2}, medium={distanceType:3,surface:1}, long={distanceType:4,surface:1};
+  const grades = b => [b.distanceAptitude,b.surfaceAptitude,b.strategyAptitude];
+  assert.deepEqual(grades(io.syncPartnerAptitudes(build,mile)),['C','G','S']);
+  assert.deepEqual(grades(io.syncPartnerAptitudes(build,medium)),['S','A','S']);
+  assert.deepEqual(grades(io.syncPartnerAptitudes(build,long)),['A','A','S']);
+  const override=io.choosePartnerAptitude(build,mile,'distance','2');
+  assert.equal(io.syncPartnerAptitudes(override,long).distanceAptitude,'S');
+  assert.equal(io.choosePartnerAptitude(override,long,'distance','auto').distanceAptitude,'A');
+  assert.equal(io.choosePartnerAptitude(build,mile,'surface','0').surfaceAptitude,'A');
+  const newStyle=io.choosePartnerAptitude(build,medium,'style','1');
+  assert.equal(newStyle.strategy,'Senkou'); assert.equal(newStyle.strategyAptitude,'B');
+  assert.equal(io.choosePartnerAptitude(build,medium,'style','4').strategyAptitude,'S');
+  assert.deepEqual(Array.from(newStyle.aptitudes),build.aptitudes);
+  const roundTrip=io.parse(io.stringify(override));
+  assert.equal(roundTrip.partnerAptitudeSelection.distance,2);
+  assert.equal(io.syncPartnerAptitudes(roundTrip,long).distanceAptitude,'S');
+  const oldImport=io.parse(JSON.stringify({...build,partnerAptitudeSource:undefined,veteranRankScore:24760}));
+  assert.equal(io.hasTrainedAptitudes(oldImport),true);
+  // The root state wrapper updates inactive runners and preserves manual builds.
+  const ordinary={...kachi};
+  const ref={current:{state:{courseId:1,uma1:build,uma2:ordinary,debufUma:build}}};
+  const state=io.partnerState({ref,setState:n=>{ref.current.state=n}},id=>id===1?mile:medium);
+  assert.deepEqual(grades(ref.current.state.uma1),['C','G','S']);
+  state.setState({...ref.current.state,courseId:2});
+  assert.deepEqual(grades(ref.current.state.uma1),['S','A','S']);
+  assert.deepEqual(grades(ref.current.state.debufUma),['S','A','S']);
+  assert.equal(ref.current.state.uma2,ordinary);
+  const changed=io.syncPartnerAptitudes({...build,outfitId:'100101'},medium);
+  assert.equal(io.hasTrainedAptitudes(changed),false);
+  assert.match(read('bundle.js'),/UmaFork\.partnerState\(/);
+  assert.match(read('bundle.js'),/UmaFork\.trainedAptitudeControl\(/);
+  assert.match(read('partner-import.js'),/\[data-veteran-options\].*hidden\s*=\s*true/);
+});
+
 test('Trick and Treat opens with a Random preview and no setup note', () => {
   const inert = () => {};
   const browser = {
