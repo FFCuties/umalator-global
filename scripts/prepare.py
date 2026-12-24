@@ -73,10 +73,6 @@ SUMMARY_CSS = '''
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}
-.fork-trained-aptitude{display:flex;align-items:center;justify-content:flex-end;gap:2px;flex:1 1 0;min-width:0}
-.fork-trained-aptitude>select.horseStrategySelect{position:static;inset:auto;flex:1 1 0;min-width:0;max-width:100%;width:0;font-size:.82em;text-overflow:ellipsis;background-color:transparent;color:inherit}
-.fork-trained-aptitude>img{height:1.35em;width:auto;flex:none;object-fit:contain}
-html[data-fork-theme="dark"] .fork-trained-aptitude>select{color-scheme:dark}
 .horseAptitudes.fork-compact-aptitudes>.fork-live-rank{grid-area:rank;align-self:stretch;position:relative;align-items:center;justify-content:center;background:none;border:0;padding:0;height:auto;min-height:0}
 .fork-live-rank>img{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);height:calc(100% - 2px);max-height:5.4em;object-fit:contain;width:auto}
 .fork-compact-aptitudes>output{background:linear-gradient(#a8e305,#61ae16) padding-box,linear-gradient(#addb3c,#558f18) border-box;border:2px solid transparent;border-radius:36px;box-shadow:0 3px #b4b2c0;color:#fff;padding:.28em .2em;text-align:center;font-weight:700;font-size:1em;line-height:1.3;min-width:0;white-space:nowrap}
@@ -404,16 +400,6 @@ def integrate_rating_bundle(bundle):
     surface, distance, mood_ui, strategy, style, _popularity_ui = apt.groups()
     controls = [item.replace(f'{h}("div",null,', f'{h}("div",{{class:"fork-aptitude fork-{area}"}},', 1)
                 for item, area in zip((surface, distance, strategy, style), ('surface', 'distance', 'strategy', 'style'))]
-    # Keep the compact editor and its native dropdown styling. Veteran builds
-    # have category choices plus the actual trained grade icon instead of a
-    # free-form letter picker. The original controls remain for manual builds.
-    import_handler = match_once(bundle, r'globalThis\.UmaForkPartner\.open\(value=>(\w+)\(\w+\(value\)\),')[1]
-    inspect_current = match_once(bundle, rf'{re.escape(POINTER)}\.exportFile\(\w+\((\w+)\(\)\)\)')[1]
-    for index, kind in [(0,'surface'),(1,'distance'),(3,'style')]:
-        original = match_once(controls[index], rf'{h}\(\w+,\{{a:{props}\.state\.\w+,tabindex:(\w+\(\))\}}\)')
-        picker = f'{POINTER}.trainedAptitudeControl({h},forkBuild,{course},"{kind}",{inspect_current},{import_handler},{original[1]})'
-        controls[index] = replace_once(controls[index], original[0],
-            f'{POINTER}.hasTrainedAptitudes(forkBuild)?{picker}:{original[0]}')
     rank = f'{POINTER}.rankIndex(forkRating,{rank_thresholds})'
     rank_badge = (f'{h}("div",{{class:"fork-live-rank"}},{rank}===null?{h}("span",null,"—"):'
                   f'{h}("img",{{src:`{ASSETS}icons/rank/utx_txt_rank_${{{rank}}}.png`,alt:"Live rank",title:"Rank for "+{POINTER}.formatRating(forkRating)}}))')
@@ -490,10 +476,10 @@ def readable_rating_changes(horse, app):
                 const rank = {POINTER}.rankIndex(rating, RankThresholds);
                 return (
                     <div class="horseAptitudes fork-compact-aptitudes">
-                        <div class="fork-aptitude fork-surface"><span><Text id="select.surfaceaptitude" /></span>{{{POINTER}.hasTrainedAptitudes(build) ? {POINTER}.trainedAptitudeControl(h,build,props.course,'surface',uma_GetCurrent,setUma,tabnext()) : <AptitudeSelect a={{props.state.surfaceAptitude}} tabindex={{tabnext()}} />}}</div>
-                        <div class="fork-aptitude fork-distance"><span><Text id="select.distanceaptitude" /></span>{{{POINTER}.hasTrainedAptitudes(build) ? {POINTER}.trainedAptitudeControl(h,build,props.course,'distance',uma_GetCurrent,setUma,tabnext()) : <AptitudeSelect a={{props.state.distanceAptitude}} tabindex={{tabnext()}} />}}</div>
+                        <div class="fork-aptitude fork-surface"><span><Text id="select.surfaceaptitude" /></span><AptitudeSelect a={{props.state.surfaceAptitude}} tabindex={{tabnext()}} /></div>
+                        <div class="fork-aptitude fork-distance"><span><Text id="select.distanceaptitude" /></span><AptitudeSelect a={{props.state.distanceAptitude}} tabindex={{tabnext()}} /></div>
                         <div class="fork-aptitude fork-strategy"><span><Text id="select.strategy" /></span><StrategySelect s={{l_strategy}} tabindex={{tabnext()}} /></div>
-                        <div class="fork-aptitude fork-style"><span><Text id="select.strategyaptitude" /></span>{{{POINTER}.hasTrainedAptitudes(build) ? {POINTER}.trainedAptitudeControl(h,build,props.course,'style',uma_GetCurrent,setUma,tabnext()) : <AptitudeSelect a={{props.state.strategyAptitude}} tabindex={{tabnext()}} />}}</div>
+                        <div class="fork-aptitude fork-style"><span><Text id="select.strategyaptitude" /></span><AptitudeSelect a={{props.state.strategyAptitude}} tabindex={{tabnext()}} /></div>
                         <div class="fork-live-rank">{{rank === null ? <span>—</span> : <img src={{`/uma-tools/icons/rank/utx_txt_rank_${{rank}}.png`}} alt="Live rank" title={{"Rank for " + {POINTER}.formatRating(rating)}} />}}</div>
                         <output class="fork-sp-summary" title="Total base skill points including prerequisites">SP : {{{POINTER}.summary(build.skills.values())}}</output>
                         <output class="fork-rating-summary">Rating : {{{POINTER}.formatRating(rating)}}</output>
@@ -902,7 +888,11 @@ def prepare(read, sha, dest, files):
            '\n.fork-partner-dialog::backdrop{background:#0007}.fork-partner-dialog h2{margin:0 0 .75rem}'
            '\n.fork-partner-dialog label{display:block;margin-bottom:.5rem}.fork-partner-dialog :is(input,textarea,select){max-width:100%}'
            '\n.fork-partner-dialog textarea{box-sizing:border-box;display:block;width:100%;margin-top:.25rem}'
-           '\n.fork-partner-dialog [data-veteran-options][hidden]{display:none!important}'
+            '\n.fork-partner-dialog [hidden]{display:none!important}'
+           '\n.fork-partner-dialog [data-aptitude-form]:not([hidden]){display:grid;gap:.75rem}'
+           '\n.fork-partner-dialog .fork-aptitude-row{display:grid;grid-template-columns:5rem minmax(0,1fr);align-items:center;gap:.5rem;margin:0}'
+           '\n.fork-partner-dialog .fork-aptitude-row select{width:100%;min-width:0;font:inherit}'
+           '\n.fork-partner-dialog [data-aptitude-form]>button{justify-self:start}'
            '\nhtml[data-fork-theme="dark"] .fork-partner-dialog{color-scheme:dark;background:var(--fork-panel);color:var(--fork-text)}\n').encode('utf-8')
     (dest / 'bundle.css').write_bytes(css)
     css_version = sha256(css).hexdigest()[:12]
