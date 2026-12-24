@@ -89,15 +89,34 @@
     if (kind === 'style') return index === null ? build : syncPartnerAptitudes({...build,strategy:strategies[index]},course);
     return syncPartnerAptitudes({...build,partnerAptitudeSelection:{...build.partnerAptitudeSelection,[kind]:index}},course);
   }
-  // Normalize before notifying the state lenses, including inactive runners.
-  // This also covers race presets, restore/share, skill changes and comparison.
+  // Keep choices made during import fixed and allow the original grade editor.
+  // Legacy automatic categories still follow a course change.
   function partnerState(state, getCourse) {
-    const normalize = next => {
+    const normalize = (next, previous) => {
       const course = getCourse(next.courseId);
+      const courseChanged = !previous || previous.courseId !== next.courseId;
       let result = next;
       for (const slot of ['uma1','uma2','debufUma']) {
-        const synced = syncPartnerAptitudes(next[slot],course);
-        if (synced !== next[slot]) {
+        const build = next[slot];
+        let synced = build;
+        if (build?.partnerAptitudeSource && build.partnerAptitudeSource !== build.outfitId) {
+          synced = syncPartnerAptitudes(build,course);
+        } else if (hasTrainedAptitudes(build) && courseChanged) {
+          const grades = syncPartnerAptitudes(build,course);
+          const changes = {};
+          for (const kind of ['surface','distance']) {
+            if (build.partnerAptitudeSelection?.[kind] == null &&
+                build[kind+'Aptitude'] !== grades[kind+'Aptitude']) {
+              changes[kind+'Aptitude'] = grades[kind+'Aptitude'];
+            }
+          }
+          if (!previous && build.partnerAptitudeSelection?.surface == null &&
+              build.partnerAptitudeSelection?.distance == null && build.strategyAptitude !== grades.strategyAptitude) {
+            changes.strategyAptitude = grades.strategyAptitude;
+          }
+          if (Object.keys(changes).length) synced = {...build,...changes};
+        }
+        if (synced !== build) {
           if (result === next) result = {...next};
           result[slot] = synced;
         }
@@ -105,20 +124,7 @@
       return result;
     };
     state.ref.current.state = normalize(state.ref.current.state);
-    return {...state,setState: next => state.setState(normalize(next))};
-  }
-  function trainedAptitudeControl(h, build, course, kind, current, update, tabIndex) {
-    const names = aptitudeLabels[kind];
-    const index = aptitudeCategory(build,course,kind);
-    const auto = kind !== 'style' && build.partnerAptitudeSelection?.[kind] == null;
-    const grade = trainedGrade(build,kind,index);
-    const label = {surface:'Surface aptitude',distance:'Distance aptitude',style:'Style aptitude'}[kind];
-    const options = names.map((name,i) => h('option',{key:i,value:String(i)},`${name} · ${trainedGrade(build,kind,i)}`));
-    if (kind !== 'style') options.unshift(h('option',{key:'auto',value:'auto'},`Auto (${names[aptitudeCategory({...build,partnerAptitudeSelection:{...build.partnerAptitudeSelection,[kind]:null}},course,kind)]})`));
-    return h('div',{class:'fork-trained-aptitude'},
-      h('select',{class:'horseStrategySelect fork-trained-choice',value:auto?'auto':String(index),tabindex:tabIndex,'aria-label':label,
-        title:`${names[index]}: ${grade}`,onInput:e=>update(choosePartnerAptitude(current(),course,kind,e.currentTarget.value))},options),
-      h('img',{src:`https://alpha123.github.io/uma-tools/icons/utx_ico_statusrank_${String(7-'SABCDEFG'.indexOf(grade)).padStart(2,'0')}.png`,alt:grade,title:`${names[index]}: ${grade}`}));
+    return {...state,setState: next => state.setState(normalize(next,state.ref.current.state))};
   }
 
   function rating(build, scoreUma, course) {
@@ -361,7 +367,7 @@
   }
 
   globalThis.UmaFork = Object.freeze({total, summary, rating, formatRating, rankIndex, filename,
-    hasTrainedAptitudes, aptitudeCategory, trainedGrade, syncPartnerAptitudes, choosePartnerAptitude, partnerState, trainedAptitudeControl,
+    hasTrainedAptitudes, aptitudeCategory, trainedGrade, syncPartnerAptitudes, choosePartnerAptitude, partnerState,
     parse, stringify, importFile, dragBuildOver, dragBuildLeave, dropBuild, exportFile,
     restoreDraft, watchDraft, darkMode, setDarkMode});
 })();
