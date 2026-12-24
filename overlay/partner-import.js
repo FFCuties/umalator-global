@@ -96,8 +96,8 @@
     let response=await read(await fetch(config.apiOrigin+'/v1/lookup',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({partner_id:code,turnstile_token:turnstileToken||''})}));
     if(!/^[a-f0-9-]{36}$/.test(response.job_id||'')||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
     const jobId=response.job_id;
-    for(let i=0;i<28 && ['queued','leased'].includes(response.state);i++) {
-      await delay(3000,signal);
+    for(let i=0;i<38 && ['queued','leased'].includes(response.state);i++) {
+      await delay(5000,signal);
       response=await read(await fetch(config.apiOrigin+'/v1/jobs/'+jobId,options));
       if(response.job_id!==jobId||response.mode!==config.mode)throw new Error('Unexpected public lookup response.');
     }
