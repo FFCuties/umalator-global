@@ -51,9 +51,79 @@
     return `${total(selected).toLocaleString('en-US')}${partial ? '+' : ''}`;
   }
 
+  const aptitudeLabels = {
+    surface: ['Turf','Dirt'], distance: ['Sprint','Mile','Medium','Long'],
+    style: ['Front Runner','Pace Chaser','Late Surger','End Closer','Runaway'],
+  };
+  const strategies = ['Nige','Senkou','Sasi','Oikomi','Oonige'];
+  const validGrade = value => typeof value === 'string' && /^[SABCDEFG]$/.test(value);
+  function hasTrainedAptitudes(build) {
+    return build?.partnerAptitudeSource === build?.outfitId && Boolean(build?.outfitId) &&
+      Array.isArray(build.aptitudes) && build.aptitudes.length === 10 && build.aptitudes.every(validGrade);
+  }
+  function aptitudeCategory(build, course, kind) {
+    if (kind === 'style') return Math.max(0, strategies.indexOf(build.strategy));
+    const index = build.partnerAptitudeSelection?.[kind];
+    if (Number.isInteger(index) && index >= 0 && index < aptitudeLabels[kind].length) return index;
+    return kind === 'surface' ? (course?.surface === 2 ? 1 : 0) :
+      ([1,2,3,4].includes(course?.distanceType) ? course.distanceType - 1 : 2);
+  }
+  function trainedGrade(build, kind, index) {
+    return build.aptitudes[(kind === 'surface' ? 8 : kind === 'style' ? 4 : 0) + (kind === 'style' && index === 4 ? 0 : index)];
+  }
+  function syncPartnerAptitudes(build, course) {
+    if (build?.partnerAptitudeSource && build.partnerAptitudeSource !== build.outfitId) {
+      return {...build,partnerAptitudeSource:null,partnerAptitudeSelection:null};
+    }
+    if (!hasTrainedAptitudes(build)) return build;
+    const distanceAptitude = trainedGrade(build,'distance',aptitudeCategory(build,course,'distance'));
+    const surfaceAptitude = trainedGrade(build,'surface',aptitudeCategory(build,course,'surface'));
+    const strategyAptitude = trainedGrade(build,'style',aptitudeCategory(build,course,'style'));
+    if (build.distanceAptitude === distanceAptitude && build.surfaceAptitude === surfaceAptitude && build.strategyAptitude === strategyAptitude) return build;
+    return {...build,distanceAptitude,surfaceAptitude,strategyAptitude};
+  }
+  function choosePartnerAptitude(build, course, kind, value) {
+    if (!hasTrainedAptitudes(build) || !Object.hasOwn(aptitudeLabels,kind)) return build;
+    const index = value === 'auto' ? null : Number(value);
+    if (index !== null && (!Number.isInteger(index) || index < 0 || index >= aptitudeLabels[kind].length)) return build;
+    if (kind === 'style') return index === null ? build : syncPartnerAptitudes({...build,strategy:strategies[index]},course);
+    return syncPartnerAptitudes({...build,partnerAptitudeSelection:{...build.partnerAptitudeSelection,[kind]:index}},course);
+  }
+  // Normalize before notifying the state lenses, including inactive runners.
+  // This also covers race presets, restore/share, skill changes and comparison.
+  function partnerState(state, getCourse) {
+    const normalize = next => {
+      const course = getCourse(next.courseId);
+      let result = next;
+      for (const slot of ['uma1','uma2','debufUma']) {
+        const synced = syncPartnerAptitudes(next[slot],course);
+        if (synced !== next[slot]) {
+          if (result === next) result = {...next};
+          result[slot] = synced;
+        }
+      }
+      return result;
+    };
+    state.ref.current.state = normalize(state.ref.current.state);
+    return {...state,setState: next => state.setState(normalize(next))};
+  }
+  function trainedAptitudeControl(h, build, course, kind, current, update, tabIndex) {
+    const names = aptitudeLabels[kind];
+    const index = aptitudeCategory(build,course,kind);
+    const auto = kind !== 'style' && build.partnerAptitudeSelection?.[kind] == null;
+    const grade = trainedGrade(build,kind,index);
+    const label = {surface:'Surface aptitude',distance:'Distance aptitude',style:'Style aptitude'}[kind];
+    const options = names.map((name,i) => h('option',{key:i,value:String(i)},`${name} · ${trainedGrade(build,kind,i)}`));
+    if (kind !== 'style') options.unshift(h('option',{key:'auto',value:'auto'},`Auto (${names[aptitudeCategory({...build,partnerAptitudeSelection:{...build.partnerAptitudeSelection,[kind]:null}},course,kind)]})`));
+    return h('div',{class:'fork-trained-aptitude'},
+      h('select',{class:'horseStrategySelect fork-trained-choice',value:auto?'auto':String(index),tabindex:tabIndex,'aria-label':label,
+        title:`${names[index]}: ${grade}`,onInput:e=>update(choosePartnerAptitude(current(),course,kind,e.currentTarget.value))},options),
+      h('img',{src:`https://alpha123.github.io/uma-tools/icons/utx_ico_statusrank_${String(7-'SABCDEFG'.indexOf(grade)).padStart(2,'0')}.png`,alt:grade,title:`${names[index]}: ${grade}`}));
+  }
+
   function rating(build, scoreUma, course) {
     const aptitudes = [...(build.aptitudes ?? ['S', 'S', 'S', 'S', 'A', 'A', 'A', 'A', 'A', 'A'])];
-    if (course) {
+    if (course && !hasTrainedAptitudes(build)) {
       const strategies = ['Nige', 'Senkou', 'Sasi', 'Oikomi'];
       const strategy = strategies.indexOf(build.strategy === 'Oonige' ? 'Nige' : build.strategy);
       if (strategy >= 0) aptitudes[4 + strategy] = build.strategyAptitude;
@@ -106,6 +176,15 @@
     }
     if (!Array.isArray(build.aptitudes) || build.aptitudes.length !== 10 || !build.aptitudes.every(grade)) {
       throw new Error('Invalid aptitude list.');
+    }
+    // Existing veteran imports from before the selector update can be migrated.
+    if (!Object.hasOwn(build,'partnerAptitudeSource') && Object.hasOwn(build,'learnedSkillLevels') && Number.isInteger(build.veteranRankScore)) build.partnerAptitudeSource = build.outfitId;
+    if (build.partnerAptitudeSource === build.outfitId && build.outfitId) {
+      const selection = build.partnerAptitudeSelection ?? {};
+      build.partnerAptitudeSelection = Object.fromEntries(['surface','distance'].map(kind => {
+        const index = selection[kind];
+        return [kind,Number.isInteger(index) && index >= 0 && index < aptitudeLabels[kind].length ? index : null];
+      }));
     }
     if (!/^(\d{6})?$/.test(build.outfitId)) throw new Error('Invalid outfit ID.');
     const unsupported = build.skills.filter(id => !Object.hasOwn(skills, id));
@@ -282,6 +361,7 @@
   }
 
   globalThis.UmaFork = Object.freeze({total, summary, rating, formatRating, rankIndex, filename,
+    hasTrainedAptitudes, aptitudeCategory, trainedGrade, syncPartnerAptitudes, choosePartnerAptitude, partnerState, trainedAptitudeControl,
     parse, stringify, importFile, dragBuildOver, dragBuildLeave, dropBuild, exportFile,
     restoreDraft, watchDraft, darkMode, setDarkMode});
 })();
