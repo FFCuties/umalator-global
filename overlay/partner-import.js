@@ -196,9 +196,9 @@
           <input class="fork-partner-id-input" name="partnerId" type="text" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" autocomplete="off" required autofocus>
         </label>
         <div class="fork-partner-actions">
-          <span data-lookup-progress role="status"></span>
-          <button type="button" class="stdBtn btnType2" data-close-search>Close</button>
           <button type="submit" class="stdBtn btnType1">Search Practice ID</button>
+          <button type="button" class="stdBtn btnType2" data-close-search>Close</button>
+          <span data-lookup-progress role="status"></span>
         </div>
       </form>
       <p data-local-note hidden>Sign in to your local Practice Partner manager first.</p>
