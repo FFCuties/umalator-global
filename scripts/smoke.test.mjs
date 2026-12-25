@@ -20,6 +20,31 @@ const kachi = {
   mood: 2, skills: [], forcedSkillPositions: {},
 };
 
+test('imports a Hakuraku lobby build with the owned unique and the course grades', () => {
+  const source = {
+    schema: 'hakuraku-lobby-uma/v1',
+    course: {distance: 'Long', surface: 'Dirt'},
+    uma: {
+      cardId: 106702, stats: [1400, 1214, 1295, 756, 1132], aptitudes: ['B', 'C', 'S'],
+      runningStyle: 3, uniqueSkillId: 110671, uniqueSkillLevel: 5, skills: [[Number(white), 1]],
+    },
+  };
+  const build = io.parse(JSON.stringify(source));
+  assert.equal(build.outfitId, '106702');
+  assert.equal(build.strategy, 'Sasi');
+  assert.equal(build.wisdom, 1132);
+  assert.equal(build.uniqueLv, 5);
+  assert.deepEqual(Array.from(build.skills), ['110671', white]);
+  assert.deepEqual(Array.from(build.aptitudes), ['S', 'S', 'S', 'B', 'A', 'A', 'S', 'A', 'A', 'C']);
+  assert.equal(build.distanceAptitude, 'B');
+  assert.equal(build.surfaceAptitude, 'C');
+  assert.equal(build.strategyAptitude, 'S');
+  assert.equal(build.learnedSkillLevels['110671'], 5);
+  assert.equal(io.parse(io.stringify(build)).aptitudes[3], 'B');
+  assert.throws(() => io.parse(JSON.stringify({...source, uma: {...source.uma, uniqueSkillId: 110681}})),
+    /unique skill does not match the outfit/);
+});
+
 test('Digitan and file imports preserve trained grades and learned skill levels', async () => {
   const outfitId = '100201';
   const options = {roster: {'1002': {outfits: {[outfitId]: {rarity: 3, strategy: 1}}}},

@@ -158,11 +158,61 @@
     return `${character || 'uma'}_${Number.isFinite(value) ? value : 'rating_unavailable'}.json`;
   }
 
+  function hakurakuBuild(source) {
+    const {uma, course} = source;
+    if (!uma || !Number.isInteger(uma.cardId) || !/^[0-9]{6}$/.test(String(uma.cardId)) ||
+        !Array.isArray(uma.stats) || uma.stats.length !== 5 ||
+        !Array.isArray(uma.aptitudes) || uma.aptitudes.length !== 3 || !Array.isArray(uma.skills)) {
+      throw new Error('Choose a complete Hakuraku lobby Uma JSON.');
+    }
+    const styleIndex = uma.runningStyle - 1;
+    const styles = ['Nige', 'Senkou', 'Sasi', 'Oikomi'];
+    if (!Number.isInteger(uma.runningStyle) || !styles[styleIndex]) {
+      throw new Error('Invalid Hakuraku running style.');
+    }
+    const distanceIndex = ['Sprint', 'Mile', 'Medium', 'Long'].indexOf(course?.distance);
+    const surfaceIndex = ['Turf', 'Dirt'].indexOf(course?.surface);
+    if (distanceIndex < 0 || surfaceIndex < 0) throw new Error('Invalid Hakuraku course.');
+
+    const outfitId = String(uma.cardId);
+    const variation = Number(outfitId.slice(-2));
+    const uniqueOffset = 10000 * (variation - 1) + Number(outfitId.slice(1, -2)) * 10 + 1;
+    const lowerRarity = variation === 1 && uma.uniqueSkillId === 10000 + uniqueOffset;
+    if (!lowerRarity && uma.uniqueSkillId !== 100000 + uniqueOffset) {
+      throw new Error('The Hakuraku unique skill does not match the outfit.');
+    }
+    const uniqueLv = uma.uniqueSkillLevel;
+    if (!Number.isInteger(uniqueLv) || uniqueLv < 1 || uniqueLv > 6) {
+      throw new Error('Invalid Hakuraku unique skill level.');
+    }
+
+    const skillLevels = new Map([[String(uma.uniqueSkillId), uniqueLv]]);
+    for (const skill of uma.skills) {
+      if (!Array.isArray(skill) || skill.length !== 2 || !Number.isInteger(skill[0]) || skill[0] < 1 ||
+          !Number.isInteger(skill[1]) || skill[1] < 0) throw new Error('Invalid Hakuraku learned skill.');
+      const [id, level] = skill;
+      if (id !== uma.uniqueSkillId) skillLevels.set(String(id), level);
+    }
+    const [speed, stamina, power, guts, wisdom] = uma.stats;
+    const [distanceAptitude, surfaceAptitude, strategyAptitude] = uma.aptitudes;
+    const aptitudes = [...'SSSSAAAAAA'];
+    aptitudes[distanceIndex] = distanceAptitude;
+    aptitudes[8 + surfaceIndex] = surfaceAptitude;
+    aptitudes[4 + styleIndex] = strategyAptitude;
+    return {
+      outfitId, starCount: lowerRarity ? 2 : 5, uniqueLv, speed, stamina, power, guts, wisdom,
+      strategy: styleIndex === 0 && skillLevels.has('202051') ? 'Oonige' : styles[styleIndex],
+      distanceAptitude, surfaceAptitude, strategyAptitude, aptitudes,
+      skills: [...skillLevels.keys()], learnedSkillLevels: Object.fromEntries(skillLevels),
+    };
+  }
+
   function parse(text) {
-    const source = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    const source = value?.schema === 'hakuraku-lobby-uma/v1' ? hakurakuBuild(value) : value;
     if (!source || typeof source !== 'object' || !Array.isArray(source.skills) ||
         !Object.hasOwn(source, 'outfitId')) {
-      throw new Error('Choose an individual Uma build JSON from Kachi or Alpha123.');
+      throw new Error('Choose an individual Uma build JSON from Kachi, Alpha123, or Hakuraku.');
     }
     const build = {
       aptitudes: ['S', 'S', 'S', 'S', 'A', 'A', 'A', 'A', 'A', 'A'],
