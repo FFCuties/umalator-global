@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>FFCuties Practice Partner lookup</title>
+<script src="partner-import.js"></script>
+<script>
+  let lookupStarted = false;
+  window.addEventListener('message', async event => {
+    if (lookupStarted || window.parent === window || event.source !== window.parent
+        || !/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(event.origin)
+        || event.data?.type !== 'umarishi-partner-lookup'
+        || typeof event.data.code !== 'string' || !/^[0-9]{9}$/.test(event.data.code)) return;
+    lookupStarted = true;
+    const reply = {type: 'umarishi-partner-result'};
+    try {
+      reply.veteran = await globalThis.UmaForkPartner.lookupPublishedPracticeId(event.data.code);
+    } catch (error) {
+      reply.error = error.message;
+    }
+    event.source.postMessage(reply, event.origin);
+  });
+</script>
+</html>
