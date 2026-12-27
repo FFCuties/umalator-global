@@ -47,6 +47,8 @@ jobs:
           node --check dist/bundle.js
           node --check dist/simulator.worker.js
           node --test scripts/smoke.test.mjs
+      - name: Package the UmaRishi editor
+        run: python3 scripts/publish_umarishi_editor.py dist
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

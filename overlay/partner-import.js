@@ -303,6 +303,7 @@
     // Local installations still support importing raw veteran exports.
     const publicPage = typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io';
     const localPage = typeof location !== 'undefined' && location.origin === localMirrorOrigin;
+    const desktopLookup = globalThis.UmaFork.lookupPracticePartner;
     dialog.querySelector('[data-local-note]').hidden = !localPage;
     if (publicPage) {
       dialog.querySelector('[data-veteran-options]').hidden = true;
@@ -310,7 +311,7 @@
     let candidates = [];
     let pendingLookup = null;
     let apiOrigin = null;
-    function updateLookupButton() { lookupButton.disabled = !(localPage || apiOrigin) || Boolean(pendingLookup); }
+    function updateLookupButton() { lookupButton.disabled = !(desktopLookup || localPage || apiOrigin) || Boolean(pendingLookup); }
     updateLookupButton();
     if (publicPage) loadCloudConfig().then(origin => {
       if (!dialog.open || pendingBuild) return;
@@ -407,10 +408,11 @@
       status.textContent = '';
       lookupProgress.textContent = 'Searching…';
       try {
-        const code = lookupForm.elements.partnerId.value;
-        const record = localPage
-          ? await lookupPracticeId(code, pendingLookup.signal)
-          : await lookupDigitanPracticeId(code, apiOrigin, pendingLookup.signal);
+        const code = lookupForm.elements.partnerId.value.trim();
+        const signal = pendingLookup.signal;
+        const record = desktopLookup ? await desktopLookup(code, signal)
+          : localPage ? await lookupPracticeId(code, signal)
+          : await lookupDigitanPracticeId(code, apiOrigin, signal);
         complete(record);
       } catch (error) {
         if (dialog.open && error.name !== 'AbortError') status.textContent = error.message;
