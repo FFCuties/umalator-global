@@ -299,13 +299,13 @@
     const select = selectForm.elements.veteran;
     const status = dialog.querySelector('[data-status]');
     const fileInput = dialog.querySelector('input[type=file]');
-    // Keep public ID search focused; normal Import JSON is in Save & load.
-    // Local installations still support importing raw veteran exports.
+    // Use the same focused ID search on Pages and in UmaRishi.
+    // The standalone local manager still supports raw veteran exports.
     const publicPage = typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io';
     const localPage = typeof location !== 'undefined' && location.origin === localMirrorOrigin;
     const desktopLookup = globalThis.UmaFork.lookupPracticePartner;
     dialog.querySelector('[data-local-note]').hidden = !localPage;
-    if (publicPage) {
+    if (publicPage || desktopLookup) {
       dialog.querySelector('[data-veteran-options]').hidden = true;
     }
     let candidates = [];
