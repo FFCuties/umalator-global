@@ -114,6 +114,11 @@ test('Partner ID search uses the Compare input and button styles', () => {
   assert.match(css, /html\[data-fork-theme="dark"\] \.fork-partner-id-input\{[^}]*background:var\(--fork-control\)/);
 });
 
+test('Pages and UmaRishi show the same focused Partner ID search', () => {
+  const importer = read('partner-import.js');
+  assert.match(importer, /if \(publicPage \|\| desktopLookup\) \{\s*dialog\.querySelector\('\[data-veteran-options\]'\)\.hidden = true;/);
+});
+
 test('local Practice Partner lookups are confined to the desktop mirror', async () => {
   const {lookupPracticeId} = realm.UmaForkPartner;
   const record = {card_id:106802, skill_array:[]};
