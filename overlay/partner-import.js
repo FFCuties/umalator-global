@@ -9,6 +9,8 @@
   ];
   const styles = ['Nige', 'Senkou', 'Sasi', 'Oikomi'];
   const localMirrorOrigin = 'http://127.0.0.1:4694';
+  const publicOrigin = 'https://ffcuties.github.io';
+  const desktopLookupPage = publicOrigin + '/umalator-global/umarishi-partner-bridge.html';
 
   function veteranRecord(source) {
     return source?.gameJson ?? source?.practice_partner_info ?? source;
@@ -54,7 +56,7 @@
 
   async function loadCloudConfig() {
     // The local FFCuties mirror continues using the local session directly.
-    if (typeof location === 'undefined' || location.origin !== 'https://ffcuties.github.io') return null;
+    if (typeof location === 'undefined' || location.origin !== publicOrigin) return null;
     try {
       const response = await fetch(new URL('partner-cloud-config.json', document.baseURI), {cache:'no-store', credentials:'omit'});
       if (!response.ok) return null;
@@ -85,6 +87,45 @@
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.error || 'Practice Partner search failed.');
     return requestedVeteran(result, code);
+  }
+
+  async function lookupPublishedPracticeId(code) {
+    const origin = await loadCloudConfig();
+    if (!origin) throw new Error('Practice Partner search is temporarily unavailable on FFCuties.');
+    return lookupDigitanPracticeId(code, origin);
+  }
+
+  async function lookupFromDesktop(code, signal) {
+    if (!/^[0-9]{9}$/.test(code)) throw new Error('Enter a nine-digit Global Practice Partner ID.');
+    if (signal?.aborted) throw signal.reason;
+    return new Promise((resolve, reject) => {
+      const frame = document.createElement('iframe');
+      frame.hidden = true;
+      frame.referrerPolicy = 'no-referrer';
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.src = desktopLookupPage;
+      function finish(callback, value) {
+        clearTimeout(timer);
+        window.removeEventListener('message', receive);
+        signal?.removeEventListener('abort', abort);
+        frame.remove();
+        callback(value);
+      }
+      function receive(event) {
+        if (event.origin !== publicOrigin || event.source !== frame.contentWindow
+            || event.data?.type !== 'umarishi-partner-result') return;
+        if (typeof event.data.error === 'string') finish(reject, new Error(event.data.error));
+        else finish(resolve, event.data.veteran);
+      }
+      const abort = () => finish(reject, signal.reason);
+      const timer = setTimeout(() => finish(reject, new Error('Could not reach Practice Partner search on FFCuties.')), 30000);
+      window.addEventListener('message', receive);
+      signal?.addEventListener('abort', abort, {once: true});
+      frame.addEventListener('load', () => {
+        frame.contentWindow.postMessage({type: 'umarishi-partner-lookup', code}, publicOrigin);
+      }, {once: true});
+      document.body.append(frame);
+    });
   }
 
   function convert(source, options) {
@@ -301,9 +342,9 @@
     const fileInput = dialog.querySelector('input[type=file]');
     // Use the same focused ID search on Pages and in UmaRishi.
     // The standalone local manager still supports raw veteran exports.
-    const publicPage = typeof location !== 'undefined' && location.origin === 'https://ffcuties.github.io';
+    const publicPage = typeof location !== 'undefined' && location.origin === publicOrigin;
     const localPage = typeof location !== 'undefined' && location.origin === localMirrorOrigin;
-    const desktopLookup = globalThis.UmaFork.lookupPracticePartner;
+    const desktopLookup = globalThis.UmaFork.lookupPracticePartner ? lookupFromDesktop : null;
     dialog.querySelector('[data-local-note]').hidden = !localPage;
     if (publicPage || desktopLookup) {
       dialog.querySelector('[data-veteran-options]').hidden = true;
@@ -460,5 +501,5 @@
     dialog.showModal();
   }
 
-  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupDigitanPracticeId});
+  globalThis.UmaForkPartner = Object.freeze({open, readExport, convert, buildFromDetails, selectImportedAptitudes, aptitudeIcon, lookupPracticeId, lookupDigitanPracticeId, lookupPublishedPracticeId, lookupFromDesktop});
 })();

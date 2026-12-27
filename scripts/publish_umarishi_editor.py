@@ -4,6 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+from shutil import copyfile
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -15,6 +16,8 @@ FILES = (
 
 
 def publish(dist):
+    bridge = Path(__file__).resolve().parents[1] / 'overlay/umarishi-partner-bridge.html'
+    copyfile(bridge, dist / bridge.name)
     packed = BytesIO()
     with ZipFile(packed, 'w') as archive:
         for name in FILES:

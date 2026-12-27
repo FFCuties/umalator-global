@@ -119,6 +119,74 @@ test('Pages and UmaRishi show the same focused Partner ID search', () => {
   assert.match(importer, /if \(publicPage \|\| desktopLookup\) \{\s*dialog\.querySelector\('\[data-veteran-options\]'\)\.hidden = true;/);
 });
 
+test('UmaRishi accepts lookup results only from its FFCuties frame', async () => {
+  const listeners = new Map();
+  const frame = {
+    setAttribute() {},
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    remove() { this.removed = true; },
+    contentWindow: {postMessage(message, origin) {
+      assert.equal(message.code, '012345678');
+      assert.equal(origin, 'https://ffcuties.github.io');
+    }},
+  };
+  const desktop = {
+    document: {createElement: () => frame, body: {append() { listeners.get('load')(); }}},
+    window: {
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      removeEventListener(type) { listeners.delete(type); },
+    },
+    setTimeout, clearTimeout,
+  };
+  runInNewContext(read('partner-import.js'), desktop);
+  const result = desktop.UmaForkPartner.lookupFromDesktop('012345678');
+  assert.equal(frame.src, 'https://ffcuties.github.io/umalator-global/umarishi-partner-bridge.html');
+  const receive = listeners.get('message');
+  const message = {type: 'umarishi-partner-result', veteran: {card_id: 106802}};
+  receive({origin: 'https://ffcuties.github.io', source: {}, data: message});
+  receive({origin: 'https://example.com', source: frame.contentWindow, data: message});
+  assert.equal(frame.removed, undefined);
+  receive({origin: 'https://ffcuties.github.io', source: frame.contentWindow, data: message});
+  assert.equal((await result).card_id, 106802);
+  assert.equal(frame.removed, true);
+});
+
+test('the FFCuties lookup page uses the configured relay for its UmaRishi parent', async () => {
+  const html = readFileSync(new URL('../overlay/umarishi-partner-bridge.html', import.meta.url), 'utf8');
+  const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const replies = [];
+  const requests = [];
+  const parent = {postMessage: (message, origin) => replies.push({message, origin})};
+  let receive;
+  const hosted = {
+    URL,
+    location: {origin: 'https://ffcuties.github.io'},
+    document: {baseURI: 'https://ffcuties.github.io/umalator-global/umarishi-partner-bridge.html'},
+    window: {parent, addEventListener: (_, fn) => { receive = fn; }},
+    fetch: async url => {
+      requests.push(String(url));
+      const body = requests.length === 1
+        ? {enabled: true, provider: 'digitan', apiOrigin: 'https://relay.example'}
+        : {source: 'Partner', id: 12345678, gameJson: {card_id: 106802}};
+      return {ok: true, json: async () => body};
+    },
+  };
+  runInNewContext(read('partner-import.js'), hosted);
+  runInNewContext(source, hosted);
+  const data = {type: 'umarishi-partner-lookup', code: '012345678'};
+  await receive({source: parent, origin: 'https://example.com', data});
+  await receive({source: {}, origin: 'http://127.0.0.1:56458', data});
+  assert.equal(replies.length, 0);
+  assert.equal(requests.length, 0);
+  await receive({source: parent, origin: 'http://127.0.0.1:56458', data});
+  assert.deepEqual(requests, [
+    'https://ffcuties.github.io/umalator-global/partner-cloud-config.json',
+    'https://relay.example/v1/partners/012345678',
+  ]);
+  assert.equal(replies[0].origin, 'http://127.0.0.1:56458');
+  assert.equal(replies[0].message.veteran.card_id, 106802);
+});
+
 test('local Practice Partner lookups are confined to the desktop mirror', async () => {
   const {lookupPracticeId} = realm.UmaForkPartner;
   const record = {card_id:106802, skill_array:[]};
