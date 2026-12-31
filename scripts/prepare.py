@@ -70,6 +70,7 @@ JP_RACE_PRESETS = (
 
 SUMMARY_CSS = '''
 .splitBtn[data-fork-json-drop]{outline:3px solid var(--fork-accent,#176fd1);outline-offset:2px}
+.splitBtn>button[draggable="true"]{cursor:grab}
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}
@@ -416,10 +417,14 @@ def integrate_rating_bundle(bundle):
     catalog = match_once(bundle, r'Object\.keys\((\w+)\)\.flatMap\((\w+)=>Object\.keys\(\1\[\2\]\.outfits\)\)')[1]
     export = match_once(bundle, rf'{re.escape(POINTER)}\.exportFile\((\w+)\((\w+)\(\)\)\)')
     serialize, current = export.groups()
+    export_args = (f'{serialize}(build),{catalog}[build.outfitId.slice(0,4)]?.name[1],'
+                   f'{POINTER}.rating(build,{calculate},{course})')
     bundle = replace_once(bundle, export[0],
-        f'{{const build={current}();{POINTER}.exportFile({serialize}(build),'
-        f'{catalog}[build.outfitId.slice(0,4)]?.name[1],'
-        f'{POINTER}.rating(build,{calculate},{course}));}}')
+        f'{{const build={current}();{POINTER}.exportFile({export_args});}}')
+    save_button = match_once(bundle, rf'{h}\("button",\{{onClick:[^{{}}]+\}},"Save & load"\)')
+    bundle = replace_once(bundle, save_button[0], save_button[0].replace('},"Save & load"',
+        f',draggable:!0,title:"Drop a JSON file here to import or drag to a folder to export",'
+        f'onDragStart:e=>{{const build={current}();{POINTER}.dragBuildOut(e,{export_args});}}}},"Save & load"'))
     camera = match_once(bundle, r'(\w+)\(\w+,null,\1\("button",\{class:"circleBtn btnType2",title:\1\(\w+,\{id:"ocrtip"\}\),onClick:(\w+)\.bind\(null,!0\)\},"\\u\{1F4F7\}\\uFE0E"\)\)')
     open_ocr = camera[2]
     export_card = (f'{h}("button",{{class:"circleBtn btnType2",title:"Export character image","aria-label":"Export character image",onClick:e=>{{'
@@ -452,6 +457,15 @@ def readable_rating_changes(horse, app):
                                                 umas[current.outfitId.slice(0, 4)]?.name[1],
                                                 {POINTER}.rating(current, scoreUma, props.course));
                                         }}''')
+    save_button = '<button onClick={() => setSaveMngrOpen(true)}>Save &amp; load</button>'
+    horse = replace_once(horse, save_button, f'''<button onClick={{() => setSaveMngrOpen(true)}}
+                                    draggable={{true}} title="Drop a JSON file here to import or drag to a folder to export"
+                                    onDragStart={{e => {{
+                                        const current = uma_GetCurrent();
+                                        {POINTER}.dragBuildOut(e, serializeUma(current),
+                                            umas[current.outfitId.slice(0, 4)]?.name[1],
+                                            {POINTER}.rating(current, scoreUma, props.course));
+                                    }}}}>Save &amp; load</button>''')
     camera = match_once(horse, r'<Localizer><button class="circleBtn btnType2" title=\{<Text id="ocrtip" />\} onClick=\{setOcrOpen\.bind\(null, true\)\}>[^<]+</button></Localizer>')[0]
     horse = replace_once(horse, camera, f'''<button class="circleBtn btnType2" title="Export character image" aria-label="Export character image" onClick={{e => {{
                                 const current = uma_GetCurrent(), info = umas[current.outfitId.slice(0, 4)];

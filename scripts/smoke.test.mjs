@@ -364,6 +364,44 @@ test('dropping a build imports it through the active editor callback', async () 
   assert.match(read('bundle.js'), /onDrop:e=>globalThis\.UmaFork\.dropBuild\(e,value=>\w+\(\w+\(value\)\)\)/);
 });
 
+test('dragging Save & load offers the current build as an importable JSON file', async () => {
+  const created = [];
+  const revoked = [];
+  const timers = [];
+  const browser = {
+    UmaForkData: {skills}, Blob,
+    URL: {
+      createObjectURL(blob) { created.push(blob); return 'blob:https://example.com/uma'; },
+      revokeObjectURL(url) { revoked.push(url); },
+    },
+    setTimeout(callback) { timers.push(callback); },
+  };
+  runInNewContext(read('build-io.js'), browser);
+  const data = new Map();
+  let endDrag;
+  const event = {
+    dataTransfer: {setData: (type, value) => data.set(type, value)},
+    currentTarget: {addEventListener(type, callback, options) {
+      assert.equal(type, 'dragend');
+      assert.equal(options.once, true);
+      endDrag = callback;
+    }},
+  };
+  const build = io.parse(JSON.stringify({...kachi, speed: 1435, skills: [white]}));
+  browser.UmaFork.dragBuildOut(event, build, 'Taiki Shuttle', 22765);
+  assert.equal(event.dataTransfer.effectAllowed, 'copy');
+  assert.equal(data.get('DownloadURL'), 'application/json:TaikiShuttle_22765.json:blob:https://example.com/uma');
+  assert.equal(created[0].type, 'application/json');
+  const json = await created[0].text();
+  assert.equal(json, browser.UmaFork.stringify(build));
+  assert.equal(browser.UmaFork.parse(json).speed, 1435);
+  assert.equal(timers.length, 0);
+  endDrag();
+  timers[0]();
+  assert.deepEqual(revoked, ['blob:https://example.com/uma']);
+  assert.match(read('bundle.js'), /"button",\{onClick:[^{}]+,draggable:!0,title:"[^"]+",onDragStart:e=>\{const build=\w+\(\);globalThis\.UmaFork\.dragBuildOut\(e,\w+\(build\),[^}]+\}\},"Save & load"/);
+});
+
 test('export opens Save As with the existing filename and respects cancellation', async () => {
   const alerts = [];
   const browser = {UmaForkData: {skills}, Blob, window: {alert: message => alerts.push(message)}};

@@ -316,8 +316,26 @@
     return readBuildFile(file, apply);
   }
 
+  function exportFilename(build, name, value) {
+    return filename(name, value, {profile: true});
+  }
+
+  function dragBuildOut(event, build, name, value) {
+    const {dataTransfer, currentTarget} = event;
+    if (!dataTransfer) return;
+    const type = 'application/json';
+    const suggestedName = exportFilename(build, name, value);
+    const url = URL.createObjectURL(new Blob([stringify(build)], {type}));
+    dataTransfer.effectAllowed = 'copy';
+    // Chromium uses DownloadURL to deliver a file to the desktop or file manager.
+    dataTransfer.setData('DownloadURL', `${type}:${suggestedName}:${url}`);
+    currentTarget.addEventListener('dragend', () => {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, {once: true});
+  }
+
   async function exportFile(build, name, value) {
-    const suggestedName = filename(name, value, {profile: true});
+    const suggestedName = exportFilename(build, name, value);
     const blob = new Blob([stringify(build)], {type: 'application/json'});
     if (typeof window.showSaveFilePicker === 'function') {
       try {
@@ -418,6 +436,6 @@
 
   globalThis.UmaFork = Object.freeze({total, summary, rating, formatRating, rankIndex, filename,
     hasTrainedAptitudes, aptitudeCategory, trainedGrade, syncPartnerAptitudes, choosePartnerAptitude, partnerState,
-    parse, stringify, importFile, dragBuildOver, dragBuildLeave, dropBuild, exportFile,
+    parse, stringify, importFile, dragBuildOver, dragBuildLeave, dropBuild, dragBuildOut, exportFile,
     restoreDraft, watchDraft, darkMode, setDarkMode});
 })();
