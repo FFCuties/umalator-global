@@ -320,6 +320,23 @@
     return filename(name, value, {profile: true});
   }
 
+  function setBuildDragPreview(dataTransfer, filename) {
+    const preview = document.createElement('div');
+    preview.className = 'fork-json-drag-preview';
+    preview.setAttribute('aria-hidden', 'true');
+    const type = document.createElement('span');
+    type.className = 'fork-json-drag-type';
+    type.textContent = 'JSON';
+    const label = document.createElement('span');
+    label.className = 'fork-json-drag-name';
+    label.textContent = filename;
+    preview.append(type, label);
+    document.body.append(preview);
+    dataTransfer.setDragImage(preview, 12, 18);
+    // Chromium snapshots the attached element before the next frame.
+    requestAnimationFrame(() => preview.remove());
+  }
+
   function dragBuildOut(event, build, name, value) {
     const {dataTransfer, currentTarget} = event;
     if (!dataTransfer) return;
@@ -332,6 +349,7 @@
     currentTarget.addEventListener('dragend', () => {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, {once: true});
+    setBuildDragPreview(dataTransfer, suggestedName);
   }
 
   async function exportFile(build, name, value) {

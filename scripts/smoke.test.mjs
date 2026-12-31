@@ -368,8 +368,20 @@ test('dragging Save & load offers the current build as an importable JSON file',
   const created = [];
   const revoked = [];
   const timers = [];
+  const frames = [];
+  const attached = new Set();
   const browser = {
     UmaForkData: {skills}, Blob,
+    document: {
+      documentElement: {setAttribute() {}},
+      createElement: () => ({
+        setAttribute() {},
+        append(...children) { this.children = children; },
+        remove() { attached.delete(this); },
+      }),
+      body: {append: element => attached.add(element)},
+    },
+    requestAnimationFrame: callback => frames.push(callback),
     URL: {
       createObjectURL(blob) { created.push(blob); return 'blob:https://example.com/uma'; },
       revokeObjectURL(url) { revoked.push(url); },
@@ -379,8 +391,14 @@ test('dragging Save & load offers the current build as an importable JSON file',
   runInNewContext(read('build-io.js'), browser);
   const data = new Map();
   let endDrag;
+  let dragImage;
   const event = {
-    dataTransfer: {setData: (type, value) => data.set(type, value)},
+    dataTransfer: {
+      setData: (type, value) => data.set(type, value),
+      setDragImage(preview) {
+        dragImage = preview;
+      },
+    },
     currentTarget: {addEventListener(type, callback, options) {
       assert.equal(type, 'dragend');
       assert.equal(options.once, true);
@@ -389,6 +407,13 @@ test('dragging Save & load offers the current build as an importable JSON file',
   };
   const build = io.parse(JSON.stringify({...kachi, speed: 1435, skills: [white]}));
   browser.UmaFork.dragBuildOut(event, build, 'Taiki Shuttle', 22765);
+  assert.ok(attached.has(dragImage));
+  assert.equal(dragImage.className, 'fork-json-drag-preview');
+  assert.deepEqual(Array.from(dragImage.children, child => child.textContent),
+    ['JSON', 'TaikiShuttle_22765.json']);
+  assert.equal(frames.length, 1);
+  frames[0]();
+  assert.equal(attached.size, 0);
   assert.equal(event.dataTransfer.effectAllowed, 'copy');
   assert.equal(data.get('DownloadURL'), 'application/json:TaikiShuttle_22765.json:blob:https://example.com/uma');
   assert.equal(created[0].type, 'application/json');

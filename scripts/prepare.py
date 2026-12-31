@@ -71,6 +71,9 @@ JP_RACE_PRESETS = (
 SUMMARY_CSS = '''
 .splitBtn[data-fork-json-drop]{outline:3px solid var(--fork-accent,#176fd1);outline-offset:2px}
 .splitBtn>button[draggable="true"]{cursor:grab;-webkit-user-drag:element;user-select:none}
+.fork-json-drag-preview{position:fixed;inset:0 auto auto 0;z-index:1000;pointer-events:none;display:flex;align-items:center;gap:8px;width:max-content;max-width:min(320px,100vw);height:36px;padding:0 10px;box-sizing:border-box;border:1px solid #a9b9cc;border-radius:6px;background:#fff;color:#17283d;font:600 13px system-ui,sans-serif}
+.fork-json-drag-type{flex:none;padding:3px 5px;border-radius:3px;background:#e4efff;color:#234a86;font-size:10px}
+.fork-json-drag-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}
