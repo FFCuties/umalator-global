@@ -70,7 +70,7 @@ JP_RACE_PRESETS = (
 
 SUMMARY_CSS = '''
 .splitBtn[data-fork-json-drop]{outline:3px solid var(--fork-accent,#176fd1);outline-offset:2px}
-.splitBtn>button[draggable="true"]{cursor:grab}
+.splitBtn>button[draggable="true"]{cursor:grab;-webkit-user-drag:element;user-select:none}
 .horseAptitudes.fork-compact-aptitudes{grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.60fr);grid-template-areas:"surface distance rank" "strategy style rank" "sp rating context";gap:8px 12px;margin:0 16px}
 .horseAptitudes.fork-compact-aptitudes>.fork-aptitude{background:white;border:2px solid #e0d6cc;justify-content:initial;min-width:0}
 .fork-surface{grid-area:surface}.fork-distance{grid-area:distance}.fork-strategy{grid-area:strategy}.fork-style{grid-area:style}

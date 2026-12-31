@@ -400,6 +400,7 @@ test('dragging Save & load offers the current build as an importable JSON file',
   timers[0]();
   assert.deepEqual(revoked, ['blob:https://example.com/uma']);
   assert.match(read('bundle.js'), /"button",\{onClick:[^{}]+,draggable:!0,title:"[^"]+",onDragStart:e=>\{const build=\w+\(\);globalThis\.UmaFork\.dragBuildOut\(e,\w+\(build\),[^}]+\}\},"Save & load"/);
+  assert.match(read('bundle.css'), /\.splitBtn>button\[draggable="true"\]\{[^}]*-webkit-user-drag:element;user-select:none\}/);
 });
 
 test('export opens Save As with the existing filename and respects cancellation', async () => {
